@@ -4,6 +4,7 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Mapa Interactivo de Chile</title>
+    <link rel="icon" type="image/png" href="chile or.png">
     <link rel="stylesheet" href="styles.css">
 </head>
 <body>
@@ -45,7 +46,8 @@
     <!-- SIDEBAR DESKTOP (lista de regiones) -->
     <aside class="sidebar">
         <div class="sidebar-header">
-            <h1>🇨🇱 Chile</h1>
+            <img src="chile or.png" alt="Chile" class="sidebar-logo">
+            <h1>Chile</h1>
             <p>Scroll para recorrer de norte a sur</p>
         </div>
         <ul class="region-list" id="rl">
@@ -112,6 +114,12 @@
             <li data-r="CL-AI"><span class="rdot" style="background:#2B7D80"></span><span class="rnum">XI</span><span class="rname">Aysén</span><span class="rtag">Subpolar</span></li>
             <li data-r="CL-MA"><span class="rdot" style="background:#5A9EB5"></span><span class="rnum">XII</span><span class="rname">Magallanes</span><span class="rtag">Polar</span></li>
         </ul>
+    </div>
+
+    <!-- LIGHTBOX LOGO -->
+    <div class="logo-lightbox" id="logoLightbox">
+        <button class="lightbox-close" id="lightboxClose">&#10005;</button>
+        <img src="chile or.png" alt="Chile" class="lightbox-img">
     </div>
 
     <!-- SCRIPTS -->
