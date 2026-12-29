@@ -1240,9 +1240,13 @@ function createQuadruped(o) {
     const gaitAmp = o.gaitAmp ?? 0.46;
     return {
         group,
-        animate(t, moving, speed = 1) {
+        animate(t, moving, speed = 1, action = 0) {
             const ph = t * 6.1 * speed;
-            // marcha diagonal con rodilla y compensacion de pie
+            const act = clamp(action);
+            // accion caracteristica (action_1): baja el cuello y olfatea / pasta /
+            // escarba con leves cabeceos, sin mover las patas.
+            const forage = act * (0.95 + Math.sin(t * 1.35) * 0.06);
+            const nibble = act * Math.sin(t * 6.4) * 0.055;
             for (const leg of legs) {
                 if (moving) {
                     const sw = Math.sin(ph + leg.phase);
@@ -1251,7 +1255,7 @@ function createQuadruped(o) {
                     leg.knee.rotation.x = leg.baseKnee + lift * gaitAmp * (leg.front ? 0.95 : 1.25);
                 } else {
                     leg.hip.rotation.x = leg.baseHip + Math.sin(t * 1.1 + leg.phase) * 0.008;
-                    leg.knee.rotation.x = leg.baseKnee;
+                    leg.knee.rotation.x = leg.baseKnee + (leg.front ? act * 0.16 : 0);
                 }
                 leg.foot.rotation.x = -(leg.hip.rotation.x + leg.knee.rotation.x) * 0.68;
             }
@@ -1263,21 +1267,22 @@ function createQuadruped(o) {
             // rebote y balanceo del cuerpo
             rig.position.y = bodyY + (moving
                 ? Math.abs(Math.sin(ph)) * 0.13 + 0.02
-                : Math.sin(t * 1.25) * 0.022);
-            rig.rotation.x = moving ? Math.sin(ph * 2) * 0.022 : 0;
+                : Math.sin(t * 1.25) * 0.022) - act * R * 0.22;
+            rig.rotation.x = moving ? Math.sin(ph * 2) * 0.022 : act * 0.05;
             rig.rotation.z = moving ? Math.sin(ph) * 0.030 : Math.sin(t * 0.7) * 0.008;
             rig.rotation.y = moving ? Math.sin(ph) * 0.022 : 0;
 
             // cuello y cabeza: compensacion, escaneo con pausas suaves
-            neckBone.rotation.x = -neckAng
+            neckBone.rotation.x = -neckAng + forage
                 + (moving ? Math.sin(ph * 2 + 0.7) * 0.042 : Math.sin(t * 1.05) * 0.022 + Math.sin(t * 0.43) * 0.012);
-            neckBone.rotation.y = moving ? Math.sin(ph + 0.4) * 0.022 : Math.sin(t * 0.42) * 0.05;
-            headBone.rotation.x = headBaseX
-                + (moving ? Math.sin(ph * 2 + 1.5) * 0.032 : Math.sin(t * 1.15 + 0.4) * 0.026);
+            neckBone.rotation.y = moving ? Math.sin(ph + 0.4) * 0.022
+                : (1 - act) * Math.sin(t * 0.42) * 0.05 + act * Math.sin(t * 1.1) * 0.12;
+            headBone.rotation.x = headBaseX + forage * 0.55 + nibble
+                + (moving ? Math.sin(ph * 2 + 1.5) * 0.032 : (1 - act) * Math.sin(t * 1.15 + 0.4) * 0.026);
             const scan = moving
                 ? Math.sin(t * 0.9 + 1.0) * 0.055
-                : Math.sin(t * 0.55) * 0.19 + Math.sin(t * 0.23 + 1.3) * 0.06;
-            headBone.rotation.y = scan + headBaseY;
+                : (1 - act) * (Math.sin(t * 0.55) * 0.19 + Math.sin(t * 0.23 + 1.3) * 0.06);
+            headBone.rotation.y = scan + headBaseY + act * Math.sin(t * 2.3) * 0.10;
             headBone.rotation.z = moving ? Math.sin(ph) * 0.012 : Math.sin(t * 0.4 + 0.5) * 0.02;
 
             // orejas: twitch ocasional con un lado a la vez
@@ -2542,11 +2547,103 @@ const SPECIES = {
         tail: { len: 4.6, r: 0.40, type: 'fox', droop: -0.32, curl: 0.24, tipColor: 0x1c1a1a },
         tailColor: 0x85888a, tailSway: 0.26, gaitAmp: 0.52,
     },
+    'zorro-darwin': {
+        // Zorro de Darwin (Lycalopex fulvipes): cánido pequeño, pelaje pardo
+        // oscuro casi uniforme y cola tupida con punta negra.
+        seed: 43, bodyLen: 6.2, bodyR: 0.94, bodyH: 0.92, legLen: 2.5, legR: 0.18,
+        neckLen: 1.35, neckR: 0.38, neckAngle: 0.72, headR: 0.47, headDown: 0.05,
+        snoutLen: 0.70, snoutW: 0.33, earLen: 0.88, earW: 0.40, foxEar: true,
+        earInner: 0x3a2c22, earOuter: 0x2c231d,
+        bodyColor: 0x5b4a3b, topColor: 0x3f342b, bellyColor: 0xbfa98c,
+        faceColor: 0xa58c6f, muzzleColor: 0xb39a7d, noseColor: 0x1c1817,
+        legColor: 0x4c3d31, sockColor: 0x2c231d,
+        eyeIris: 0xb8862b, eyeBrow: 0x3c3129,
+        cheekPatch: 0xa58c6f, whiskers: true,
+        tail: { len: 4.3, r: 0.37, type: 'fox', droop: -0.30, curl: 0.22, tipColor: 0x151312 },
+        tailColor: 0x4a3c31, tailSway: 0.28, gaitAmp: 0.54,
+    },
+    guina: {
+        // Güiña (Leopardus guigna): felino pequeño, cabeza redondeada,
+        // patas cortas, cola anillada y pelaje pardo con vientre claro.
+        seed: 47, bodyLen: 5.6, bodyR: 1.02, bodyH: 0.95, legLen: 2.4, legR: 0.21,
+        neckLen: 1.15, neckR: 0.50, neckAngle: 0.50, headR: 0.60, headDown: 0.06,
+        snoutLen: 0.42, snoutW: 0.50, roundEar: true, earLen: 0.38, earW: 0.36,
+        earInner: 0xc9a892, earOuter: 0x6a5138,
+        bodyColor: 0x8a6a45, topColor: 0x6f5335, bellyColor: 0xd8c3a2,
+        faceColor: 0x9c7d57, muzzleColor: 0xd2bd9c, noseColor: 0x5a3f3c,
+        legColor: 0x7d5e3d, sockColor: 0x6b4f34, paw: true, hoofColor: 0x2a221c,
+        eyeIris: 0xc99a3a, eyeBrow: 0x5f4730,
+        cheekPatch: 0xd8c7ab, whiskers: true, ruff: true, ruffColor: 0xd8c3a2,
+        tail: { len: 3.2, r: 0.30, type: 'puma', droop: -0.42, curl: 0.32, tipColor: 0x2e241d },
+        tailColor: 0x70553a, tailSway: 0.34, gaitAmp: 0.44, stanceWidth: 1.02,
+    },
+    'gato-colocolo': {
+        // Gato colocolo (Leopardus colocolo): felino mediano de pelaje largo,
+        // gris-pardo, cabeza ancha, orejas redondeadas y cola gruesa.
+        seed: 53, bodyLen: 6.4, bodyR: 1.18, bodyH: 0.98, legLen: 2.9, legR: 0.24,
+        neckLen: 1.35, neckR: 0.58, neckAngle: 0.50, headR: 0.64, headDown: 0.06,
+        snoutLen: 0.46, snoutW: 0.56, roundEar: true, earLen: 0.42, earW: 0.40,
+        earInner: 0xd2b6a0, earOuter: 0x7c6a4c,
+        bodyColor: 0x9a8663, topColor: 0x7c6a4c, bellyColor: 0xe0d2b8,
+        faceColor: 0xb09a76, muzzleColor: 0xe4d8c2, noseColor: 0x5c4540,
+        legColor: 0x8b7858, sockColor: 0x6f5e45, paw: true, hoofColor: 0x2a221c,
+        eyeIris: 0xd0a03c, eyeBrow: 0x6e5d44,
+        cheekPatch: 0xe0d2b8, whiskers: true, ruff: true, ruffColor: 0xdccfb6,
+        stripeColor: 0x5a4a34,
+        tail: { len: 3.8, r: 0.34, type: 'puma', droop: -0.40, curl: 0.30, tipColor: 0x3a3026 },
+        tailColor: 0x8a7757, tailSway: 0.28, gaitAmp: 0.42, stanceWidth: 1.04,
+    },
+    quique: {
+        // Quique (Galictis cuja): mustélido alargado, patas cortas, dorso
+        // gris salpicado, mejillas claras y vientre/patas oscuros.
+        seed: 59, bodyLen: 7.4, bodyR: 0.95, bodyH: 0.88, legLen: 1.9, legR: 0.19,
+        neckLen: 1.5, neckR: 0.44, neckAngle: 0.40, headR: 0.46, headDown: 0.10,
+        snoutLen: 0.46, snoutW: 0.42, roundEar: true, earLen: 0.28, earW: 0.28,
+        earInner: 0x6a6054, earOuter: 0x2c2622,
+        bodyColor: 0x8d8478, topColor: 0x6f6558, bellyColor: 0x2a2521,
+        faceColor: 0x4a423a, muzzleColor: 0x2e2925, noseColor: 0x151312,
+        legColor: 0x231f1c, sockColor: 0x1e1b19, paw: true,
+        eyeIris: 0x5a3a1e, eyeBrow: 0x6f665b,
+        whiskers: true,
+        tail: { len: 3.6, r: 0.26, type: 'puma', droop: -0.45, curl: 0.05, tipColor: 0x1e1b19 },
+        tailColor: 0x3a342e, tailSway: 0.30, gaitAmp: 0.55, stanceWidth: 0.92,
+    },
+    coipo: {
+        // Coipo (Myocastor coypus): roedor semiacuático robusto, hocico
+        // romo, orejas pequeñas y redondas, cola larga y cilíndrica.
+        seed: 61, bodyLen: 7.0, bodyR: 1.42, bodyH: 1.0, legLen: 1.8, legR: 0.24,
+        neckLen: 1.1, neckR: 0.56, neckAngle: 0.36, headR: 0.62, headDown: 0.12,
+        snoutLen: 0.72, snoutW: 0.62, roundEar: true, earLen: 0.25, earW: 0.25,
+        earInner: 0x8a6e52, earOuter: 0x64482f,
+        bodyColor: 0x7a5a3c, topColor: 0x64482f, bellyColor: 0x9c7d5c,
+        faceColor: 0x8a6a48, muzzleColor: 0x6d5239, noseColor: 0x2c2320,
+        legColor: 0x5f4630, sockColor: 0x4a3726, hoofColor: 0x3a2a1c,
+        eyeIris: 0x3a2a1c, eyeBrow: 0x5c442e,
+        whiskers: true,
+        tail: { len: 4.2, r: 0.30, type: 'puma', droop: -0.15, curl: 0.05, tipColor: 0x4a3726 },
+        tailColor: 0x5c4530, tailSway: 0.22, gaitAmp: 0.42, stanceWidth: 1.0,
+    },
+    huillin: {
+        // Huillín (Lontra provocax): nutria de río esbelta, cuello alargado,
+        // cabeza aplanada, orejas muy pequeñas, cola gruesa y pelaje pardo
+        // oscuro con garganta más clara.
+        seed: 67, bodyLen: 7.8, bodyR: 1.05, bodyH: 0.9, legLen: 1.7, legR: 0.22,
+        neckLen: 1.7, neckR: 0.52, neckAngle: 0.26, headR: 0.50, headDown: 0.14,
+        snoutLen: 0.46, snoutW: 0.46, roundEar: true, earLen: 0.22, earW: 0.22,
+        earInner: 0x7a6450, earOuter: 0x3a2c22,
+        bodyColor: 0x4a382b, topColor: 0x3a2c22, bellyColor: 0x8a725a,
+        faceColor: 0x5a4535, muzzleColor: 0x8a725a, noseColor: 0x1a1514,
+        legColor: 0x3f3026, sockColor: 0x352820, paw: true, hoofColor: 0x2a221c,
+        eyeIris: 0x3a2618, eyeBrow: 0x3c2e24,
+        cheekPatch: 0x8a725a, whiskers: true,
+        tail: { len: 4.8, r: 0.36, type: 'puma', droop: -0.08, curl: 0.02, tipColor: 0x2e231c },
+        tailColor: 0x40322a, tailSway: 0.24, gaitAmp: 0.50, stanceWidth: 0.96,
+    },
 };
 
 export function createAnimal(kind) {
     if (kind === 'condor') return createCondor();
-    if (kind === 'pinguino') return createPenguin('humboldt');
+    if (kind === 'pinguino' || kind === 'pinguino-humboldt') return createPenguin('humboldt');
     if (kind === 'pinguino-rey') return createPenguin('king');
     if (kind === 'pinguino-magallanes') return createPenguin('magellanic');
     if (kind === 'flamenco') return createFlamenco(false);

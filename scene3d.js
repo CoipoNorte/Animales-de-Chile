@@ -12,25 +12,49 @@ import { createAnimal } from './animals3d.js?v=__V__';
 const CX = 306.26825;
 const CZ = 354.361025;
 
-// Fauna 3D por region (mismo orden que R en data.js)
+// Fauna 3D por region: UNA especie por zona (mismo orden que R en data.js)
+// Cada zona tiene su animal propio y se muestran como maximo 3 ejemplares.
 const FAUNA_3D = [
-    ['vicuna', 'flamenco-andino'],
-    ['guanaco', 'condor'],
-    ['flamenco-andino', 'zorro-gris'],
-    ['guanaco', 'puma'],
-    ['puma', 'condor'],
-    ['puma', 'zorro-gris'],
-    ['puma', 'condor'],
-    ['zorro-gris', 'huemul'],
-    ['puma', 'huemul'],
-    ['huemul', 'condor'],
-    ['pudu', 'condor'],
-    ['pudu', 'huemul'],
-    ['pudu', 'zorro-gris'],
-    ['pinguino', 'huemul'],
-    ['huemul', 'condor'],
-    ['pinguino-magallanes', 'guanaco'],
+    'vicuna',           // XV  Arica y Parinacota
+    'guanaco',          // I   Tarapacá
+    'flamenco-andino',  // II  Antofagasta
+    'zorro-gris',       // III Atacama (Zorro Chilla)
+    'pinguino',         // IV  Coquimbo (Pingüino de Humboldt)
+    'gato-colocolo',    // V   Valparaíso
+    'zorro',            // RM  Metropolitana (Zorro Culpeo)
+    'puma',             // VI  O'Higgins
+    'quique',           // VII Maule
+    'huemul',           // XVI Ñuble
+    'coipo',            // VIII Biobío
+    'guina',            // IX  La Araucanía (Güiña)
+    'zorro-darwin',     // XIV Los Ríos
+    'pudu',             // X   Los Lagos
+    'condor',           // XI  Aysén
+    'pinguino-rey',     // XII Magallanes
 ];
+
+// Cuantos ejemplares de la especie de la zona se ven a la vez (tope: 3)
+const MAX_ANIMALS = 3;
+
+// Ajuste por especie: escala base en el mapa y velocidad de caminata (unid./s)
+const FAUNA_TWEAK = {
+    vicuna: { scale: 1.5, speed: 4.8 },
+    guanaco: { scale: 1.6, speed: 4.5 },
+    'flamenco-andino': { scale: 1.45, speed: 2.1 },
+    'zorro-gris': { scale: 1.5, speed: 4.2 },
+    pinguino: { scale: 1.35, speed: 1.6 },
+    'gato-colocolo': { scale: 1.4, speed: 3.6 },
+    zorro: { scale: 1.6, speed: 4.4 },
+    puma: { scale: 1.65, speed: 4.8 },
+    quique: { scale: 1.35, speed: 4.0 },
+    huemul: { scale: 1.5, speed: 3.9 },
+    coipo: { scale: 1.35, speed: 2.6 },
+    guina: { scale: 1.3, speed: 4.2 },
+    'zorro-darwin': { scale: 1.45, speed: 3.8 },
+    pudu: { scale: 1.45, speed: 3.4 },
+    condor: { scale: 1.5, speed: 5.0 },
+    'pinguino-rey': { scale: 1.45, speed: 1.7 },
+};
 
 const WEATHER_BY_REGION = [
     'sand', 'sand', 'sand', 'sand', 'sand',
@@ -70,8 +94,10 @@ const LIGHTS = {
 
 const BLOB_RADIUS = {
     vicuna: 4.4, guanaco: 4.6, puma: 3.4, huemul: 2.9, pudu: 2.1,
-    zorro: 2.0, 'zorro-gris': 2.0, pinguino: 2.2, 'pinguino-rey': 2.2,
-    'pinguino-magallanes': 2.2, flamenco: 2.2, 'flamenco-andino': 2.2,
+    zorro: 2.2, 'zorro-gris': 2.2, 'zorro-darwin': 2.1, pinguino: 2.2,
+    'pinguino-rey': 2.2, 'pinguino-magallanes': 2.2, flamenco: 2.2,
+    'flamenco-andino': 2.2, quique: 2.2, coipo: 2.6, guina: 2.1,
+    'gato-colocolo': 2.4,
 };
 
 // Camara orbital: vista 3/4 desde el sur, con rotacion manual limitada
@@ -544,68 +570,85 @@ function groundAt(idx, x, z) {
     return hits.length ? hits[0].point : null;
 }
 
-function randomGroundPoint(idx) {
+// Punto caminable al azar dentro de la region. Si se pasa "avoid", busca
+// un punto alejado de esas posiciones para que los ejemplares no se amontonen.
+function randomGroundPoint(idx, avoid = null, minDist = 0) {
     const ro = state.regionObjs[idx];
     if (!ro) return new THREE.Vector3();
     const b = ro.bbox;
     const w = b.max.x - b.min.x;
     const d = b.max.z - b.min.z;
+    let best = null, bestD = -1;
     for (let i = 0; i < 24; i++) {
-        const x = b.min.x + (0.1 + Math.random() * 0.8) * w;
-        const z = b.min.z + (0.1 + Math.random() * 0.8) * d;
+        const x = b.min.x + (0.12 + Math.random() * 0.76) * w;
+        const z = b.min.z + (0.12 + Math.random() * 0.76) * d;
         const p = groundAt(idx, x, z);
-        if (p) return p.clone();
+        if (!p) continue;
+        if (!avoid || !avoid.length) return p.clone();
+        let md = Infinity;
+        for (const q of avoid) md = Math.min(md, Math.hypot(p.x - q.x, p.z - q.z));
+        if (md >= minDist) return p.clone();
+        if (md > bestD) { bestD = md; best = p; }
     }
-    return ro.center.clone();
+    return (best || ro.center).clone();
 }
 
 function buildRegionAnimals(idx) {
-    const kinds = FAUNA_3D[idx] || [];
+    const kind = FAUNA_3D[idx];
     const ro = state.regionObjs[idx];
-    if (!ro) return null;
+    if (!ro || !kind) return null;
 
+    const tweak = FAUNA_TWEAK[kind] || { scale: 1.5, speed: 4.0 };
     const group = new THREE.Group();
     group.visible = false;
     state.scene.add(group);
     const list = [];
+    const placed = [];
+    const spread = THREE.MathUtils.clamp(ro.span * 0.22, 10, 34);
 
-    for (const kind of kinds) {
-        const n = kind === 'condor' ? 1 : 2;
-        for (let i = 0; i < n; i++) {
-            const obj = createAnimal(kind);
-            const scale = (kind === 'condor' ? 1.5 : 1.65) * (0.9 + Math.random() * 0.25);
-            obj.group.scale.setScalar(0.001);
-            group.add(obj.group);
+    // Un solo animal por zona: se muestran 3 ejemplares de esa especie.
+    for (let i = 0; i < MAX_ANIMALS; i++) {
+        const obj = createAnimal(kind);
+        const scale = tweak.scale * (0.9 + Math.random() * 0.2);
+        obj.group.scale.setScalar(0.001);
+        group.add(obj.group);
 
-            const a = {
-                obj, kind, scale, spawn: 0,
-                phase: Math.random() * 10,
-                speed: 3 + Math.random() * 2.4,
-                angle: Math.random() * Math.PI * 2,
-                pos: new THREE.Vector3(),
-                target: new THREE.Vector3(),
-                timer: 0,
-                groundAcc: 0,
-                moving: false,
-                flying: kind === 'condor',
-            };
+        const a = {
+            obj, kind, scale, spawn: 0,
+            phase: Math.random() * 10,
+            speed: tweak.speed * (0.9 + Math.random() * 0.25),
+            angle: Math.random() * Math.PI * 2,
+            pos: new THREE.Vector3(),
+            target: new THREE.Vector3(),
+            timer: 8 + Math.random() * 4,
+            groundAcc: 0,
+            moving: false,
+            flying: kind === 'condor',
+            // maquina de estados: walk -> idle -> action_1 (opcional) -> walk
+            state: 'walk',
+            wait: 0,
+            actionAt: -1,
+            actionT: 0,
+            actionW: 0,
+        };
 
-            if (a.flying) {
-                a.center = ro.center.clone();
-                a.center.y += 26 + Math.random() * 12;
-                a.radius = THREE.MathUtils.clamp(ro.span * 0.32, 16, 75) * (0.7 + Math.random() * 0.5);
-                a.ang = Math.random() * Math.PI * 2;
-                a.angSpeed = (0.22 + Math.random() * 0.15) * (Math.random() < 0.5 ? 1 : -1);
-                a.pos.copy(a.center);
-            } else {
-                obj.group.add(makeBlobShadow(kind));
-                const p = randomGroundPoint(idx);
-                a.pos.copy(p);
-                a.target.copy(p);
-                a.timer = 0;
-            }
-            list.push(a);
+        if (a.flying) {
+            a.center = ro.center.clone();
+            a.alt = 24 + i * 7 + Math.random() * 6;
+            a.center.y += a.alt;
+            a.radius = THREE.MathUtils.clamp(ro.span * 0.32, 16, 75) * (0.7 + i * 0.16 + Math.random() * 0.25);
+            a.ang = Math.random() * Math.PI * 2;
+            a.angSpeed = (0.22 + Math.random() * 0.15) * (i % 2 === 0 ? 1 : -1);
+            a.pos.copy(a.center);
+        } else {
+            obj.group.add(makeBlobShadow(kind));
+            const p = randomGroundPoint(idx, placed, spread);
+            placed.push(p);
+            a.pos.copy(p);
+            a.target.copy(p);
+            a.angle = Math.random() * Math.PI * 2;
         }
+        list.push(a);
     }
 
     state.regionAnimals[idx] = { group, list };
@@ -629,41 +672,64 @@ function updateAnimals(idx, dt, t) {
             a.ang += a.angSpeed * dt;
             const x = a.center.x + Math.cos(a.ang) * a.radius;
             const z = a.center.z + Math.sin(a.ang) * a.radius;
+            a.center.y = ro.center.y + a.alt;
             const y = a.center.y + Math.sin(t * 0.8 + a.phase) * 2.4;
             a.pos.set(x, y, z);
             const dir = a.angSpeed > 0 ? 1 : -1;
             a.obj.group.position.copy(a.pos);
             a.obj.group.rotation.y = Math.atan2(-Math.sin(a.ang) * dir, Math.cos(a.ang) * dir);
+            a.obj.group.rotation.z = dir * 0.16;
             a.obj.animate(t + a.phase, true);
             continue;
         }
 
-        a.timer -= dt;
-        const dx = a.target.x - a.pos.x;
-        const dz = a.target.z - a.pos.z;
-        const dist = Math.hypot(dx, dz);
+        const others = ra.list.filter(o => o !== a && !o.flying).map(o => o.pos);
+        let moving = false;
 
-        if (dist < 0.8 || a.timer <= 0) {
-            a.target.copy(randomGroundPoint(idx));
-            a.timer = 4 + Math.random() * 5;
-        }
-
-        const tdx = a.target.x - a.pos.x;
-        const tdz = a.target.z - a.pos.z;
-        const td = Math.hypot(tdx, tdz);
-
-        if (td > 0.6) {
-            const step = Math.min(td, a.speed * dt);
-            a.pos.x += (tdx / td) * step;
-            a.pos.z += (tdz / td) * step;
-            const want = Math.atan2(tdx, tdz);
-            let diff = want - a.angle;
-            diff = Math.atan2(Math.sin(diff), Math.cos(diff));
-            a.angle += diff * Math.min(1, dt * 5);
-            a.moving = true;
+        if (a.state === 'walk') {
+            a.timer -= dt;
+            const tdx = a.target.x - a.pos.x;
+            const tdz = a.target.z - a.pos.z;
+            const td = Math.hypot(tdx, tdz);
+            if (td > 0.6 && a.timer > 0) {
+                const step = Math.min(td, a.speed * dt);
+                a.pos.x += (tdx / td) * step;
+                a.pos.z += (tdz / td) * step;
+                const want = Math.atan2(tdx, tdz);
+                let diff = want - a.angle;
+                diff = Math.atan2(Math.sin(diff), Math.cos(diff));
+                a.angle += diff * Math.min(1, dt * 5);
+                moving = true;
+            } else {
+                // llego al destino: descansa en IDLE y quiza ejecuta action_1
+                a.state = 'idle';
+                a.wait = 4 + Math.random() * 6;
+                a.actionAt = Math.random() < 0.6 ? a.wait * (0.2 + Math.random() * 0.45) : -1;
+                a.actionW = 0;
+                a.actionT = 0;
+            }
+            a.actionW = Math.max(0, a.actionW - dt / 0.5);
         } else {
-            a.moving = false;
+            // IDLE con accion caracteristica opcional (pastar / olfatear / picotear)
+            a.wait -= dt;
+            if (a.actionT > 0) {
+                a.actionT -= dt;
+                a.actionW = Math.min(1, a.actionW + dt / 0.5);
+            } else {
+                a.actionW = Math.max(0, a.actionW - dt / 0.5);
+                if (a.actionAt >= 0 && a.wait <= a.actionAt) {
+                    a.actionT = 2.4;
+                    a.actionAt = -1;
+                    a.wait += 2.6;
+                }
+            }
+            if (a.wait <= 0 && a.actionW <= 0.01) {
+                a.target.copy(randomGroundPoint(idx, others, 12));
+                a.timer = 9 + Math.random() * 4;
+                a.state = 'walk';
+            }
         }
+        a.moving = moving;
 
         // altura del terreno (consulta periodica)
         a.groundAcc -= dt;
@@ -675,7 +741,7 @@ function updateAnimals(idx, dt, t) {
 
         a.obj.group.position.copy(a.pos);
         a.obj.group.rotation.y = a.angle;
-        a.obj.animate(t + a.phase, a.moving, 1);
+        a.obj.animate(t + a.phase, moving, 1, a.actionW);
     }
 }
 
@@ -693,7 +759,13 @@ function setActiveAnimals(idx) {
     ra.list.forEach(a => {
         a.spawn = 0;
         if (a.flying) {
-            a.center.y = state.regionObjs[idx].center.y + 26 + (a.center.y % 12);
+            a.center.y = state.regionObjs[idx].center.y + a.alt;
+        } else {
+            a.state = 'walk';
+            a.actionW = 0;
+            a.actionT = 0;
+            a.actionAt = -1;
+            a.timer = 8 + Math.random() * 4;
         }
     });
     ra.group.visible = true;

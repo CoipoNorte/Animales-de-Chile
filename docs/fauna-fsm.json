@@ -1,0 +1,138 @@
+{
+  "meta": {
+    "project": "Mapa Interactivo de Chile — fauna 3D",
+    "convention": "Una especie por zona; se muestran como maximo 3 ejemplares a la vez (MAX_ANIMALS)",
+    "units": { "mapRadiusUnits": "unidades del mapa 3D (1 unidad ~ escala del relieve de chile.svg)", "speedMps": "velocidad real de la especie, usada como referencia de gait" },
+    "animation": {
+      "fps": 30,
+      "requiredClips": ["idle", "walk", "action_1"],
+      "optionalClips": ["run", "fly", "swim"],
+      "walkInPlace": true,
+      "crossfadeSeconds": 0.3,
+      "timeOffsetSeconds": [0, 9]
+    },
+    "fsm": {
+      "states": ["walk", "idle", "action_1"],
+      "walkToIdle": "al llegar al destino o al vencer el temporizador de caminata (9-13 s)",
+      "idle": { "seconds": [4, 10], "then": "action_1 con probabilidad P o nuevo destino" },
+      "action_1": { "playsOnce": true, "then": "vuelve a idle y luego camina" },
+      "culling": "solo la zona activa actualiza y dibuja sus animales",
+      "scaleRange": [0.9, 1.1],
+      "orientation": "+Y arriba, frente +Z, pivote en la base (Y = 0)"
+    }
+  },
+  "zones": [
+    {
+      "regionId": "CL-AP", "region": "Arica y Parinacota", "kind": "vicuna",
+      "species": "Vicuna", "scientificName": "Vicugna vicugna", "glb": "vicugna_vicugna_LOD0.glb",
+      "habitat": { "radiusUnits": 28, "terrain": "pradera altiplanica / bofedal", "flying": false },
+      "walkSpeedMps": 1.4, "idleSeconds": [5, 9], "action1": { "name": "ramoneo/pastoreo", "probability": 0.65, "durationSeconds": 3.0 },
+      "scaleRange": [0.95, 1.08], "maxInstances": 3
+    },
+    {
+      "regionId": "CL-TA", "region": "Tarapaca", "kind": "guanaco",
+      "species": "Guanaco", "scientificName": "Lama guanicoe", "glb": "lama_guanicoe_LOD0.glb",
+      "habitat": { "radiusUnits": 30, "terrain": "llanura desertica / precordillera", "flying": false },
+      "walkSpeedMps": 1.6, "idleSeconds": [4, 8], "action1": { "name": "vigilar con cabeza alta", "probability": 0.6, "durationSeconds": 3.0 },
+      "scaleRange": [0.95, 1.08], "maxInstances": 3
+    },
+    {
+      "regionId": "CL-AN", "region": "Antofagasta", "kind": "flamenco-andino",
+      "species": "Flamenco Andino", "scientificName": "Phoenicoparrus andinus", "glb": "phoenicoparrus_andinus_LOD0.glb",
+      "habitat": { "radiusUnits": 18, "terrain": "laguna/salar somero", "flying": false },
+      "walkSpeedMps": 0.8, "idleSeconds": [6, 11], "action1": { "name": "sumergir el pico", "probability": 0.8, "durationSeconds": 3.5 },
+      "scaleRange": [0.95, 1.06], "maxInstances": 3
+    },
+    {
+      "regionId": "CL-AT", "region": "Atacama", "kind": "zorro-gris",
+      "species": "Zorro Chilla", "scientificName": "Lycalopex griseus", "glb": "lycalopex_griseus_LOD0.glb",
+      "habitat": { "radiusUnits": 30, "terrain": "matorral arido / llano", "flying": false },
+      "walkSpeedMps": 1.5, "idleSeconds": [4, 9], "action1": { "name": "olfatear y escarbar", "probability": 0.65, "durationSeconds": 2.8 },
+      "scaleRange": [0.92, 1.08], "maxInstances": 3
+    },
+    {
+      "regionId": "CL-CO", "region": "Coquimbo", "kind": "pinguino",
+      "species": "Pinguino de Humboldt", "scientificName": "Spheniscus humboldti", "glb": "spheniscus_humboldti_LOD0.glb",
+      "habitat": { "radiusUnits": 14, "terrain": "costa rocosa / islote", "flying": false },
+      "walkSpeedMps": 0.6, "idleSeconds": [5, 10], "action1": { "name": "acicalarse el pecho", "probability": 0.7, "durationSeconds": 3.0 },
+      "scaleRange": [0.92, 1.06], "maxInstances": 3
+    },
+    {
+      "regionId": "CL-VS", "region": "Valparaiso", "kind": "gato-colocolo",
+      "species": "Gato Colocolo", "scientificName": "Leopardus colocolo", "glb": "leopardus_colocolo_LOD0.glb",
+      "habitat": { "radiusUnits": 26, "terrain": "matorral esclerofilo / quebrada", "flying": false },
+      "walkSpeedMps": 1.2, "idleSeconds": [6, 12], "action1": { "name": "agazaparse y vigilar", "probability": 0.6, "durationSeconds": 3.2 },
+      "scaleRange": [0.92, 1.08], "maxInstances": 3
+    },
+    {
+      "regionId": "CL-RM", "region": "Metropolitana de Santiago", "kind": "zorro",
+      "species": "Zorro Culpeo", "scientificName": "Lycalopex culpaeus", "glb": "lycalopex_culpaeus_LOD0.glb",
+      "habitat": { "radiusUnits": 34, "terrain": "precordillera / cerros", "flying": false },
+      "walkSpeedMps": 1.7, "idleSeconds": [4, 9], "action1": { "name": "olfatear y escarbar", "probability": 0.6, "durationSeconds": 2.8 },
+      "scaleRange": [0.94, 1.08], "maxInstances": 3
+    },
+    {
+      "regionId": "CL-LI", "region": "O'Higgins", "kind": "puma",
+      "species": "Puma", "scientificName": "Puma concolor", "glb": "puma_concolor_LOD0.glb",
+      "habitat": { "radiusUnits": 36, "terrain": "cerros / bosque esclerofilo", "flying": false },
+      "walkSpeedMps": 1.5, "idleSeconds": [6, 12], "action1": { "name": "acecho agazapado", "probability": 0.6, "durationSeconds": 3.5 },
+      "scaleRange": [0.96, 1.10], "maxInstances": 3
+    },
+    {
+      "regionId": "CL-ML", "region": "Maule", "kind": "quique",
+      "species": "Quique", "scientificName": "Galictis cuja", "glb": "galictis_cuja_LOD0.glb",
+      "habitat": { "radiusUnits": 20, "terrain": "matorral / ribera", "flying": false },
+      "walkSpeedMps": 1.2, "idleSeconds": [4, 8], "action1": { "name": "escarbar y olfatear", "probability": 0.7, "durationSeconds": 2.4 },
+      "scaleRange": [0.90, 1.08], "maxInstances": 3
+    },
+    {
+      "regionId": "CL-NU", "region": "Nuble", "kind": "huemul",
+      "species": "Huemul", "scientificName": "Hippocamelus bisulcus", "glb": "hippocamelus_bisulcus_LOD0.glb",
+      "habitat": { "radiusUnits": 26, "terrain": "bosque andino / ladera", "flying": false },
+      "walkSpeedMps": 1.2, "idleSeconds": [5, 10], "action1": { "name": "pastar", "probability": 0.7, "durationSeconds": 3.2 },
+      "scaleRange": [0.95, 1.08], "maxInstances": 3
+    },
+    {
+      "regionId": "CL-BI", "region": "Biobio", "kind": "coipo",
+      "species": "Coipo", "scientificName": "Myocastor coypus", "glb": "myocastor_coypus_LOD0.glb",
+      "habitat": { "radiusUnits": 18, "terrain": "ribera / humedal", "flying": false },
+      "walkSpeedMps": 0.8, "idleSeconds": [5, 10], "action1": { "name": "roer con las patas delanteras", "probability": 0.7, "durationSeconds": 2.8 },
+      "scaleRange": [0.92, 1.08], "maxInstances": 3
+    },
+    {
+      "regionId": "CL-AR", "region": "La Araucania", "kind": "guina",
+      "species": "Guina", "scientificName": "Leopardus guigna", "glb": "leopardus_guigna_LOD0.glb",
+      "habitat": { "radiusUnits": 18, "terrain": "bosque templado / matorral denso", "flying": false },
+      "walkSpeedMps": 1.0, "idleSeconds": [5, 10], "action1": { "name": "acecho agazapado", "probability": 0.65, "durationSeconds": 2.6 },
+      "scaleRange": [0.90, 1.08], "maxInstances": 3
+    },
+    {
+      "regionId": "CL-LR", "region": "Los Rios", "kind": "zorro-darwin",
+      "species": "Zorro de Darwin", "scientificName": "Lycalopex fulvipes", "glb": "lycalopex_fulvipes_LOD0.glb",
+      "habitat": { "radiusUnits": 22, "terrain": "selva valdiviana / bosque humedo", "flying": false },
+      "walkSpeedMps": 1.2, "idleSeconds": [4, 9], "action1": { "name": "olfatear la hojarasca", "probability": 0.65, "durationSeconds": 2.8 },
+      "scaleRange": [0.92, 1.08], "maxInstances": 3
+    },
+    {
+      "regionId": "CL-LL", "region": "Los Lagos", "kind": "pudu",
+      "species": "Pudu", "scientificName": "Pudu puda", "glb": "pudu_puda_LOD0.glb",
+      "habitat": { "radiusUnits": 20, "terrain": "bosque denso / sotobosque", "flying": false },
+      "walkSpeedMps": 1.0, "idleSeconds": [5, 10], "action1": { "name": "ramoneo", "probability": 0.7, "durationSeconds": 3.0 },
+      "scaleRange": [0.92, 1.08], "maxInstances": 3
+    },
+    {
+      "regionId": "CL-AI", "region": "Aysen", "kind": "condor",
+      "species": "Condor Andino", "scientificName": "Vultur gryphus", "glb": "vultur_gryphus_LOD0.glb",
+      "habitat": { "radiusUnits": [40, 70], "terrain": "aereo: orbita sobre la zona", "flying": true, "altitudeUnits": [24, 44] },
+      "walkSpeedMps": 5.0, "idleSeconds": [0, 0], "action1": { "name": "planeo con batido suave", "probability": 1.0, "durationSeconds": 3.0 },
+      "scaleRange": [0.94, 1.06], "maxInstances": 3
+    },
+    {
+      "regionId": "CL-MA", "region": "Magallanes", "kind": "pinguino-rey",
+      "species": "Pinguino Rey", "scientificName": "Aptenodytes patagonicus", "glb": "aptenodytes_patagonicus_LOD0.glb",
+      "habitat": { "radiusUnits": 16, "terrain": "costa / playa de colonia", "flying": false },
+      "walkSpeedMps": 0.6, "idleSeconds": [5, 10], "action1": { "name": "erguirse y graznar", "probability": 0.75, "durationSeconds": 3.0 },
+      "scaleRange": [0.94, 1.08], "maxInstances": 3
+    }
+  ]
+}
