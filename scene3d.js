@@ -172,7 +172,6 @@ async function setup(opts) {
     state.scene = scene;
 
     const camera = new THREE.PerspectiveCamera(35, 1, 1, 5000);
-    camera.up.set(0, 0, 1);
     state.camera = camera;
 
     // --- luces ---
@@ -251,10 +250,9 @@ async function buildMap() {
             });
             g.rotateX(-Math.PI / 2);
             g.translate(-CX, 0, CZ);
-            // El SVG tiene x hacia el este pero la camara mira desde el norte
-            // con +x a la izquierda: espejamos x y corregimos el winding para
-            // que Chile quede con el norte arriba y el este a la derecha.
-            g.scale(-1, 1, 1);
+            // Convencion estandar: este = +X, norte = -Z, arriba = +Y.
+            // El SVG tiene y hacia el sur, asi que negamos Z y corregimos winding.
+            g.scale(1, 1, -1);
             const p = g.attributes.position;
             for (let i = 0; i < p.count; i += 3) {
                 const x1 = p.getX(i + 1), y1 = p.getY(i + 1), z1 = p.getZ(i + 1);
@@ -298,8 +296,8 @@ async function buildMap() {
                 const isTop = y > 2.5;
                 let shade;
                 if (isTop) {
-                    // tras el espejo, el este (cordillera) queda en x minima
-                    const t = THREE.MathUtils.clamp((gMaxX - x) / gSpanX, 0, 1);
+                    // el este (cordillera) es +X
+                    const t = THREE.MathUtils.clamp((x - gMinX) / gSpanX, 0, 1);
                     const ridge = Math.sin(z * 0.045 + x * 0.02) * 1.6 * t + Math.sin(z * 0.11 - x * 0.05) * 0.6 * t;
                     const alt = Math.max(0, Math.pow(t, 1.7) * 28 + ridge);
                     pos.setY(i, y + alt);
@@ -351,7 +349,7 @@ async function buildMap() {
     state.cam.goalTarget.copy(state.whole.center);
     state.cam.dist = state.whole.span * 1.75;
     state.cam.goalDist = state.cam.dist;
-    state.camera.position.copy(state.whole.center).addScaledVector(new THREE.Vector3(0, 1, 0.58).normalize(), state.cam.dist);
+    state.camera.position.copy(state.whole.center).addScaledVector(new THREE.Vector3(0, 0.78, 0.92).normalize(), state.cam.dist);
     state.camera.lookAt(state.cam.target);
 }
 
@@ -779,7 +777,7 @@ function resize() {
 // ============================================================
 // BUCLE DE RENDER
 // ============================================================
-const DIR = new THREE.Vector3(0, 1, 0.58).normalize();
+const DIR = new THREE.Vector3(0, 0.78, 0.92).normalize();
 const SUN_DIR = new THREE.Vector3(0.5, 1.0, 0.42).normalize();
 const tmpDesired = new THREE.Vector3();
 const tmpCam = new THREE.Vector3();
@@ -871,6 +869,7 @@ const api = {
     },
     setActiveRegion,
     get ready() { return state.running; },
+    get state() { return state; },
 };
 
 window.Chile3D = api;
