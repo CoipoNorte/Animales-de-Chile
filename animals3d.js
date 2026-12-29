@@ -583,7 +583,7 @@ function tubeGeo(points, r0, r1, opt = {}) {
     const g = new THREE.BufferGeometry();
     g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
     g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
-    g.setAttribute('color', new THREE.Float32BufferAttribute(new Float32Array(pos.length), 3).fill(1));
+    g.setAttribute('color', new THREE.Float32BufferAttribute(new Float32Array(pos.length).fill(1), 3));
     g.setIndex(idx);
     g.computeVertexNormals();
     return g;
