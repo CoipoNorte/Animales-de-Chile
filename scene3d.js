@@ -251,6 +251,16 @@ async function buildMap() {
             });
             g.rotateX(-Math.PI / 2);
             g.translate(-CX, 0, CZ);
+            // El SVG tiene x hacia el este pero la camara mira desde el norte
+            // con +x a la izquierda: espejamos x y corregimos el winding para
+            // que Chile quede con el norte arriba y el este a la derecha.
+            g.scale(-1, 1, 1);
+            const p = g.attributes.position;
+            for (let i = 0; i < p.count; i += 3) {
+                const x1 = p.getX(i + 1), y1 = p.getY(i + 1), z1 = p.getZ(i + 1);
+                p.setXYZ(i + 1, p.getX(i + 2), p.getY(i + 2), p.getZ(i + 2));
+                p.setXYZ(i + 2, x1, y1, z1);
+            }
             g.computeBoundingBox();
             minX = Math.min(minX, g.boundingBox.min.x);
             maxX = Math.max(maxX, g.boundingBox.max.x);
@@ -288,7 +298,8 @@ async function buildMap() {
                 const isTop = y > 2.5;
                 let shade;
                 if (isTop) {
-                    const t = THREE.MathUtils.clamp((x - gMinX) / gSpanX, 0, 1);
+                    // tras el espejo, el este (cordillera) queda en x minima
+                    const t = THREE.MathUtils.clamp((gMaxX - x) / gSpanX, 0, 1);
                     const ridge = Math.sin(z * 0.045 + x * 0.02) * 1.6 * t + Math.sin(z * 0.11 - x * 0.05) * 0.6 * t;
                     const alt = Math.max(0, Math.pow(t, 1.7) * 28 + ridge);
                     pos.setY(i, y + alt);
