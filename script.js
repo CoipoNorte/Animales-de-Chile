@@ -189,7 +189,7 @@ addEventListener('touchstart', e => {
 
 addEventListener('touchmove', e => {
     hideTooltip();
-    if (touchDone) return;
+    if (touchDone || window.__chile3dOrbit) return;
     const d = touchY - e.touches[0].clientY;
     if (Math.abs(d) > 40) {
         touchDone = true;

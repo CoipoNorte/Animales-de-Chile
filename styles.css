@@ -141,8 +141,9 @@ body{font-family:'Segoe UI',Tahoma,Geneva,Verdana,sans-serif;background:#0f1923;
 /* ============================================================
    MAPA 3D + TRANSICIONES
    ============================================================ */
-.map-area canvas{position:absolute;inset:0;width:100%;height:100%;display:block;opacity:0;transition:opacity 1.3s ease;touch-action:pan-y;-webkit-tap-highlight-color:transparent;outline:none}
+.map-area canvas{position:absolute;inset:0;width:100%;height:100%;display:block;opacity:0;transition:opacity 1.3s ease;touch-action:none;cursor:grab;-webkit-tap-highlight-color:transparent;outline:none;user-select:none}
 .map-area.ready canvas{opacity:1}
+body.orbit-drag .map-area canvas{cursor:grabbing}
 .map-area::after{content:'';position:absolute;inset:0;z-index:6;pointer-events:none;background:radial-gradient(ellipse at 50% 45%,rgba(10,26,46,0) 40%,rgba(4,12,22,.55) 100%)}
 .map-loader{position:absolute;inset:0;z-index:7;display:flex;align-items:center;justify-content:center;padding:24px;text-align:center;color:#7ec8e3;font-size:.72rem;letter-spacing:3px;text-transform:uppercase;opacity:1;transition:opacity .7s ease;animation:loaderPulse 1.8s ease-in-out infinite;pointer-events:none}
 .map-loader.hide{opacity:0;animation:none}

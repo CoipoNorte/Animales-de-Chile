@@ -74,6 +74,11 @@ const BLOB_RADIUS = {
     'pinguino-magallanes': 2.2, flamenco: 2.2, 'flamenco-andino': 2.2,
 };
 
+// Camara orbital: vista 3/4 desde el sur, con rotacion manual limitada
+const CAM_BASE_EL = 0.86;                     // ~49 grados sobre la horizontal
+const CAM_EL_MIN = 0.52, CAM_EL_MAX = 1.30;   // nunca de canto ni cenital
+const CAM_AZ_LIMIT = 0.92;                    // +/-52 grados: nunca voltea el mapa
+
 const state = {
     renderer: null, scene: null, camera: null, canvas: null, container: null,
     regions: [], regionObjs: [], pickMeshes: [], mapRoot: null,
@@ -81,7 +86,12 @@ const state = {
     activeIndex: -1,
     callbacks: {},
     hemi: null, sun: null, sunTarget: new THREE.Vector3(),
-    cam: { target: new THREE.Vector3(0, 6, 0), dist: 1300, goalTarget: new THREE.Vector3(0, 6, 0), goalDist: 1300 },
+    cam: {
+        target: new THREE.Vector3(0, 6, 0), dist: 1300,
+        goalTarget: new THREE.Vector3(0, 6, 0), goalDist: 1300,
+        az: 0, el: CAM_BASE_EL, goalAz: 0, goalEl: CAM_BASE_EL,
+    },
+    dragging: false, suppressClick: 0,
     shadowHalf: 430, shadowGoal: 430,
     pointer: new THREE.Vector2(0, 0),
     raycaster: new THREE.Raycaster(),
@@ -347,7 +357,8 @@ async function buildMap() {
     state.cam.goalTarget.copy(state.whole.center);
     state.cam.dist = state.whole.span * 1.05;
     state.cam.goalDist = state.cam.dist;
-    state.camera.position.copy(state.whole.center).addScaledVector(new THREE.Vector3(0, 0.309, 0.951).normalize(), state.cam.dist);
+    const ce0 = Math.cos(state.cam.el);
+    state.camera.position.copy(state.whole.center).add(new THREE.Vector3(0, Math.sin(state.cam.el), ce0).multiplyScalar(state.cam.dist));
     state.camera.lookAt(state.cam.target);
 }
 
@@ -732,24 +743,93 @@ function pickRegion() {
 
 function setupEvents() {
     const canvas = state.canvas;
+    let drag = null;
 
-    canvas.addEventListener('pointermove', e => {
+    const endOrbit = () => {
+        state.dragging = false;
+        window.__chile3dOrbit = false;
+        document.body.classList.remove('orbit-drag');
+    };
+
+    const onDown = e => {
+        if (e.pointerType === 'mouse' && e.button !== 0) return;
+        if (drag) return;
+        drag = {
+            id: e.pointerId,
+            x: e.clientX, y: e.clientY,
+            sx: e.clientX, sy: e.clientY,
+            mode: e.pointerType === 'mouse' ? 'orbit' : 'pending',
+            moved: false,
+        };
+        try { canvas.setPointerCapture(e.pointerId); } catch (_) { /* noop */ }
+    };
+
+    const onMove = e => {
+        if (drag && e.pointerId === drag.id) {
+            const tx = e.clientX - drag.sx, ty = e.clientY - drag.sy;
+            const dx = e.clientX - drag.x, dy = e.clientY - drag.y;
+            if (drag.mode === 'pending') {
+                if (Math.hypot(tx, ty) < 7) return;
+                if (Math.abs(tx) >= Math.abs(ty)) {
+                    drag.mode = 'orbit';
+                } else {
+                    drag.mode = 'nav'; // swipe vertical: cambia de region (script.js)
+                    return;
+                }
+            }
+            if (drag.mode === 'orbit') {
+                if (!drag.moved) {
+                    if (Math.hypot(tx, ty) < 4) return;
+                    drag.moved = true;
+                    state.dragging = true;
+                    window.__chile3dOrbit = true;
+                    document.body.classList.add('orbit-drag');
+                }
+                drag.x = e.clientX; drag.y = e.clientY;
+                state.cam.goalAz = THREE.MathUtils.clamp(
+                    state.cam.goalAz - dx * 0.0075, -CAM_AZ_LIMIT, CAM_AZ_LIMIT);
+                state.cam.goalEl = THREE.MathUtils.clamp(
+                    state.cam.goalEl - dy * 0.0060, CAM_EL_MIN, CAM_EL_MAX);
+                return;
+            }
+            if (drag.mode === 'nav') return;
+        }
         if (e.pointerType && e.pointerType !== 'mouse') return;
+        if (state.dragging) return;
         updatePointer(e);
         const idx = pickRegion();
         state.hoverIndex = idx;
-        canvas.style.cursor = idx >= 0 ? 'pointer' : 'default';
+        canvas.style.cursor = idx >= 0 ? 'pointer' : 'grab';
         if (idx >= 0) state.callbacks.onHover?.(idx, e.clientX, e.clientY);
         else state.callbacks.onHover?.(-1);
-    });
+    };
+
+    const onUp = e => {
+        if (!drag || e.pointerId !== drag.id) return;
+        const wasOrbit = drag.mode === 'orbit' && drag.moved;
+        try { canvas.releasePointerCapture(e.pointerId); } catch (_) { /* noop */ }
+        drag = null;
+        endOrbit();
+        canvas.style.cursor = state.hoverIndex >= 0 ? 'pointer' : 'grab';
+        if (wasOrbit) state.suppressClick = performance.now() + 280;
+    };
+
+    canvas.style.cursor = 'grab';
+    canvas.addEventListener('pointerdown', onDown);
+    canvas.addEventListener('pointermove', onMove);
+    canvas.addEventListener('pointerup', onUp);
+    canvas.addEventListener('pointercancel', onUp);
+    canvas.addEventListener('lostpointercapture', onUp);
 
     canvas.addEventListener('pointerleave', () => {
+        if (drag) return;
         state.hoverIndex = -1;
-        canvas.style.cursor = 'default';
+        canvas.style.cursor = 'grab';
         state.callbacks.onHover?.(-1);
     });
 
     canvas.addEventListener('click', e => {
+        if (performance.now() < state.suppressClick) return;
         updatePointer(e);
         const idx = pickRegion();
         if (idx >= 0) state.callbacks.onSelect?.(idx);
@@ -776,8 +856,8 @@ function resize() {
 // ============================================================
 // BUCLE DE RENDER
 // ============================================================
-const DIR = new THREE.Vector3(0, 0.309, 0.951).normalize();
 const SUN_DIR = new THREE.Vector3(0.5, 1.0, 0.42).normalize();
+const tmpDir = new THREE.Vector3();
 const tmpDesired = new THREE.Vector3();
 const tmpCam = new THREE.Vector3();
 
@@ -788,12 +868,16 @@ function tick() {
     const k = 1 - Math.exp(-dt * 3.2);
     const kf = 1 - Math.exp(-dt * 5.0);
 
-    // camara
+    // camara orbital (azimut/elevacion con limites)
     state.cam.target.lerp(state.cam.goalTarget, k);
     state.cam.dist += (state.cam.goalDist - state.cam.dist) * k;
+    state.cam.az += (state.cam.goalAz - state.cam.az) * kf;
+    state.cam.el += (state.cam.goalEl - state.cam.el) * kf;
 
+    const ce = Math.cos(state.cam.el);
+    tmpDir.set(Math.sin(state.cam.az) * ce, Math.sin(state.cam.el), Math.cos(state.cam.az) * ce);
     const km = state.cam.dist / 900;
-    tmpDesired.copy(state.cam.target).addScaledVector(DIR, state.cam.dist);
+    tmpDesired.copy(state.cam.target).addScaledVector(tmpDir, state.cam.dist);
     tmpDesired.x += state.pointer.x * 26 * km;
     tmpDesired.y += state.pointer.y * 12 * km;
     state.camera.position.lerp(tmpDesired, 1 - Math.exp(-dt * 4.5));
