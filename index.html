@@ -74,8 +74,11 @@
     <div class="ocean"></div>
     <div class="ocean-text">Océano Pacífico</div>
 
-    <!-- MAPA SVG -->
-    <div class="map-area"><object id="svgObj" type="image/svg+xml" data="chile.svg"></object></div>
+    <!-- MAPA 3D -->
+    <div class="map-area">
+        <canvas id="scene3d" aria-label="Mapa 3D interactivo de Chile"></canvas>
+        <div class="map-loader" id="mapLoader">Cargando Chile 3D…</div>
+    </div>
 
     <!-- NAV INFERIOR MOBILE (flechas prev/next) -->
     <nav class="mobile-nav" id="mobileNav">
@@ -125,6 +128,10 @@
     <!-- SCRIPTS -->
     <script src="data.js"></script>
     <script src="script.js"></script>
+    <script type="importmap">
+        { "imports": { "three": "./vendor/three.module.js" } }
+    </script>
+    <script type="module" src="scene3d.js"></script>
 
 </body>
 </html>

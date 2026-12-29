@@ -1,0 +1,866 @@
+// ============================================================
+// MAPA 3D DE CHILE - Three.js
+// - Chile modelado en 3D (SVG extruido con relieve andino)
+// - Luces, sombras, oclusion de contacto y clima por region
+// - Fauna 3D con esqueleto que deambula sobre la region activa
+// ============================================================
+
+import * as THREE from 'three';
+import { SVGLoader } from './vendor/SVGLoader.js';
+import { createAnimal } from './animals3d.js';
+
+const CX = 306.26825;
+const CZ = 354.361025;
+
+// Fauna 3D por region (mismo orden que R en data.js)
+const FAUNA_3D = [
+    ['vicuna', 'flamenco-andino'],
+    ['guanaco', 'condor'],
+    ['flamenco-andino', 'zorro-gris'],
+    ['guanaco', 'puma'],
+    ['puma', 'condor'],
+    ['puma', 'zorro-gris'],
+    ['puma', 'condor'],
+    ['zorro-gris', 'huemul'],
+    ['puma', 'huemul'],
+    ['huemul', 'condor'],
+    ['pudu', 'condor'],
+    ['pudu', 'huemul'],
+    ['pudu', 'zorro-gris'],
+    ['pinguino', 'huemul'],
+    ['huemul', 'condor'],
+    ['pinguino-magallanes', 'guanaco'],
+];
+
+const WEATHER_BY_REGION = [
+    'sand', 'sand', 'sand', 'sand', 'sand',
+    'leaves', 'leaves', 'leaves', 'leaves', 'leaves',
+    'rain', 'rain', 'rain', 'rain', 'snow', 'snow',
+];
+
+const ALT_MAX = [26, 24, 24, 25, 22, 24, 26, 24, 21, 20, 18, 18, 16, 16, 15, 13];
+
+const WEATHER = {
+    sand: {
+        kind: 'points', count: 850, size: 1.6, tint: 0xf0d29c, opacity: 0.8, height: 62,
+        vel: { x: [14, 26], y: [-0.6, 1.6], z: [-2.5, 2.5] }, sway: 0.8, bob: 0.5
+    },
+    leaves: {
+        kind: 'points', count: 300, size: 2.7, opacity: 0.95, height: 46,
+        colors: [0x8fae4a, 0xc98b3a, 0xd8b24c, 0x6f9440, 0xb76a35],
+        vel: { x: [4, 9], y: [-2.4, -6.2], z: [-2.4, 2.4] }, sway: 1.7, bob: 0.6
+    },
+    rain: {
+        kind: 'lines', count: 720, opacity: 0.55, tint: 0xa9d7ff, height: 115,
+        vel: { x: [4, 8], y: [-62, -92], z: [0, 0] }, streak: 5
+    },
+    snow: {
+        kind: 'points', count: 750, size: 1.9, tint: 0xffffff, opacity: 0.95, height: 80,
+        vel: { x: [0.6, 2.4], y: [-3.6, -8.5], z: [-1.5, 1.5] }, sway: 2.2, bob: 0.8
+    },
+};
+
+const LIGHTS = {
+    none: { sky: 0xb6d6ef, ground: 0x223742, dir: 0xfff4e2, hemi: 1.28, sun: 2.6 },
+    sand: { sky: 0xffd8a1, ground: 0x3a2a1a, dir: 0xffd7a0, hemi: 1.3, sun: 2.8 },
+    leaves: { sky: 0xd6e9f2, ground: 0x2a3a26, dir: 0xfff0d2, hemi: 1.32, sun: 2.65 },
+    rain: { sky: 0xa9c3d6, ground: 0x1c2a33, dir: 0xd3e4f2, hemi: 1.18, sun: 2.1 },
+    snow: { sky: 0xd9ebff, ground: 0x30424f, dir: 0xe8f2ff, hemi: 1.42, sun: 2.55 },
+};
+
+const BLOB_RADIUS = {
+    vicuna: 4.4, guanaco: 4.6, puma: 3.4, huemul: 2.9, pudu: 2.1,
+    zorro: 2.0, 'zorro-gris': 2.0, pinguino: 2.2, 'pinguino-rey': 2.2,
+    'pinguino-magallanes': 2.2, flamenco: 2.2, 'flamenco-andino': 2.2,
+};
+
+const state = {
+    renderer: null, scene: null, camera: null, canvas: null, container: null,
+    regions: [], regionObjs: [], pickMeshes: [], mapRoot: null,
+    whole: { center: new THREE.Vector3(0, 6, 0), span: 700 },
+    activeIndex: -1,
+    callbacks: {},
+    hemi: null, sun: null, sunTarget: new THREE.Vector3(),
+    cam: { target: new THREE.Vector3(0, 6, 0), dist: 1300, goalTarget: new THREE.Vector3(0, 6, 0), goalDist: 1300 },
+    shadowHalf: 430, shadowGoal: 430,
+    pointer: new THREE.Vector2(0, 0),
+    raycaster: new THREE.Raycaster(),
+    groundRay: new THREE.Raycaster(),
+    down: new THREE.Vector3(0, -1, 0),
+    hoverIndex: -1,
+    weatherCur: null, weatherOld: null,
+    weatherType: 'none',
+    regionAnimals: {},
+    activeAnimals: null,
+    blobTex: null, textures: {},
+    clock: null, running: false,
+    light: { sky: new THREE.Color(LIGHTS.none.sky), ground: new THREE.Color(LIGHTS.none.ground), dir: new THREE.Color(LIGHTS.none.dir), hemi: 1.12, sun: 2.3 },
+};
+
+// ============================================================
+// TEXTURAS GENERADAS (particulas y sombra de contacto)
+// ============================================================
+function canvasTexture(draw, w = 64, h = 64) {
+    const c = document.createElement('canvas');
+    c.width = w;
+    c.height = h;
+    const ctx = c.getContext('2d');
+    draw(ctx, w, h);
+    const tex = new THREE.CanvasTexture(c);
+    tex.colorSpace = THREE.SRGBColorSpace;
+    return tex;
+}
+
+function getTextures() {
+    if (state.textures.dot) return state.textures;
+    state.textures.dot = canvasTexture((ctx, w, h) => {
+        const g = ctx.createRadialGradient(w / 2, h / 2, 0, w / 2, h / 2, w / 2);
+        g.addColorStop(0, 'rgba(255,255,255,1)');
+        g.addColorStop(0.45, 'rgba(255,255,255,.75)');
+        g.addColorStop(1, 'rgba(255,255,255,0)');
+        ctx.fillStyle = g;
+        ctx.fillRect(0, 0, w, h);
+    });
+    state.textures.leaf = canvasTexture((ctx, w, h) => {
+        ctx.translate(w / 2, h / 2);
+        ctx.rotate(-0.6);
+        ctx.fillStyle = 'rgba(255,255,255,.96)';
+        ctx.beginPath();
+        ctx.moveTo(-24, 0);
+        ctx.bezierCurveTo(-10, -15, 10, -14, 22, 0);
+        ctx.bezierCurveTo(10, 14, -10, 15, -24, 0);
+        ctx.fill();
+        ctx.strokeStyle = 'rgba(0,0,0,.18)';
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.moveTo(-22, 0);
+        ctx.lineTo(20, 0);
+        ctx.stroke();
+    });
+    state.textures.blobTex = canvasTexture((ctx, w, h) => {
+        const g = ctx.createRadialGradient(w / 2, h / 2, 0, w / 2, h / 2, w / 2);
+        g.addColorStop(0, 'rgba(255,255,255,.72)');
+        g.addColorStop(0.55, 'rgba(255,255,255,.28)');
+        g.addColorStop(1, 'rgba(255,255,255,0)');
+        ctx.fillStyle = g;
+        ctx.fillRect(0, 0, w, h);
+    });
+    return state.textures;
+}
+
+// ============================================================
+// INICIO
+// ============================================================
+async function setup(opts) {
+    state.canvas = opts.canvas;
+    state.container = opts.canvas.parentElement;
+    state.regions = opts.regions;
+    state.callbacks = opts.callbacks || {};
+
+    const renderer = new THREE.WebGLRenderer({ canvas: state.canvas, antialias: true, alpha: true, powerPreference: 'high-performance' });
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+    renderer.setClearColor(0x000000, 0);
+    renderer.outputColorSpace = THREE.SRGBColorSpace;
+    renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    renderer.toneMappingExposure = 1.06;
+    renderer.shadowMap.enabled = true;
+    renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    state.renderer = renderer;
+
+    const scene = new THREE.Scene();
+    scene.fog = new THREE.FogExp2(0x0a1a2e, 0.00027);
+    state.scene = scene;
+
+    const camera = new THREE.PerspectiveCamera(35, 1, 1, 5000);
+    camera.up.set(0, 0, 1);
+    state.camera = camera;
+
+    // --- luces ---
+    const hemi = new THREE.HemisphereLight(LIGHTS.none.sky, LIGHTS.none.ground, LIGHTS.none.hemi);
+    scene.add(hemi);
+    state.hemi = hemi;
+
+    const sun = new THREE.DirectionalLight(LIGHTS.none.dir, LIGHTS.none.sun);
+    sun.castShadow = true;
+    sun.shadow.mapSize.set(2048, 2048);
+    sun.shadow.bias = -0.0006;
+    sun.shadow.normalBias = 0.35;
+    sun.shadow.camera.near = 10;
+    sun.shadow.camera.far = 1500;
+    sun.shadow.camera.left = -430;
+    sun.shadow.camera.right = 430;
+    sun.shadow.camera.top = 430;
+    sun.shadow.camera.bottom = -430;
+    scene.add(sun);
+    scene.add(sun.target);
+    state.sun = sun;
+
+    getTextures();
+
+    await buildMap();
+    setupEvents();
+    resize();
+
+    state.clock = new THREE.Clock();
+    state.running = true;
+    renderer.setAnimationLoop(tick);
+
+    state.container.classList.add('ready');
+    state.callbacks.onReady?.();
+    window.dispatchEvent(new CustomEvent('chile3d:ready'));
+}
+
+// ============================================================
+// MODELADO 3D DE CHILE
+// ============================================================
+async function buildMap() {
+    const res = await fetch('chile.svg');
+    if (!res.ok) throw new Error('No se pudo cargar chile.svg');
+    const svgText = await res.text();
+    const data = new SVGLoader().parse(svgText);
+
+    const shapesById = new Map();
+    for (const path of data.paths) {
+        const id = path.userData?.node?.id || '';
+        if (!shapesById.has(id)) shapesById.set(id, []);
+        const shapes = SVGLoader.createShapes(path);
+        for (const s of shapes) shapesById.get(id).push(s);
+    }
+
+    const mapRoot = new THREE.Group();
+    state.scene.add(mapRoot);
+    state.mapRoot = mapRoot;
+    const edgeMat = new THREE.LineBasicMaterial({ color: 0x08131f, transparent: true, opacity: 0.3 });
+
+    // 1) geometrias base y limites de todo el mapa
+    const staged = [];
+    let gMinX = Infinity, gMaxX = -Infinity;
+
+    state.regions.forEach((reg, idx) => {
+        const shapes = shapesById.get(reg.id) || [];
+        if (!shapes.length) {
+            staged.push(null);
+            return;
+        }
+        const geos = [];
+        let minX = Infinity, maxX = -Infinity, minZ = Infinity, maxZ = -Infinity;
+
+        for (const shape of shapes) {
+            const g = new THREE.ExtrudeGeometry(shape, {
+                depth: 5, steps: 1, curveSegments: 2, bevelEnabled: false,
+            });
+            g.rotateX(-Math.PI / 2);
+            g.translate(-CX, 0, CZ);
+            g.computeBoundingBox();
+            minX = Math.min(minX, g.boundingBox.min.x);
+            maxX = Math.max(maxX, g.boundingBox.max.x);
+            minZ = Math.min(minZ, g.boundingBox.min.z);
+            maxZ = Math.max(maxZ, g.boundingBox.max.z);
+            geos.push(g);
+        }
+        gMinX = Math.min(gMinX, minX);
+        gMaxX = Math.max(gMaxX, maxX);
+        staged.push({ reg, idx, geos, minX, maxX, minZ, maxZ });
+    });
+
+    const gSpanX = Math.max(gMaxX - gMinX, 1);
+    const wholeBox = new THREE.Box3();
+
+    // 2) relieve andino continuo (funcion global de x,z) y colores
+    for (const item of staged) {
+        if (!item) continue;
+        const { reg, idx, geos, minX, maxX, minZ, maxZ } = item;
+        const baseColor = new THREE.Color(reg.col);
+        const mat = new THREE.MeshStandardMaterial({
+            vertexColors: true, roughness: 0.82, metalness: 0.05,
+            emissive: baseColor.clone(), emissiveIntensity: 0,
+        });
+        const meshes = [];
+
+        for (const g of geos) {
+            const pos = g.attributes.position;
+            const colors = new Float32Array(pos.count * 3);
+
+            for (let i = 0; i < pos.count; i++) {
+                const x = pos.getX(i);
+                const y = pos.getY(i);
+                const z = pos.getZ(i);
+                const isTop = y > 2.5;
+                let shade;
+                if (isTop) {
+                    const t = THREE.MathUtils.clamp((x - gMinX) / gSpanX, 0, 1);
+                    const ridge = Math.sin(z * 0.045 + x * 0.02) * 1.6 * t + Math.sin(z * 0.11 - x * 0.05) * 0.6 * t;
+                    const alt = Math.max(0, Math.pow(t, 1.7) * 28 + ridge);
+                    pos.setY(i, y + alt);
+                    shade = 0.66 + 0.5 * t + Math.sin(x * 0.21 + z * 0.13) * 0.035;
+                } else {
+                    shade = y > 1.2 ? 0.52 : 0.3;
+                }
+                colors[i * 3] = baseColor.r * shade;
+                colors[i * 3 + 1] = baseColor.g * shade;
+                colors[i * 3 + 2] = baseColor.b * shade;
+            }
+            g.setAttribute('color', new THREE.BufferAttribute(colors, 3));
+            g.computeVertexNormals();
+
+            const mesh = new THREE.Mesh(g, mat);
+            mesh.castShadow = true;
+            mesh.receiveShadow = true;
+            mesh.userData.regionIndex = idx;
+            mapRoot.add(mesh);
+            meshes.push(mesh);
+            state.pickMeshes.push(mesh);
+
+            const edges = new THREE.LineSegments(new THREE.EdgesGeometry(g, 42), edgeMat);
+            mesh.add(edges);
+        }
+
+        const bbox = new THREE.Box3(
+            new THREE.Vector3(minX, 0, minZ),
+            new THREE.Vector3(maxX, 32, maxZ)
+        );
+        wholeBox.union(bbox);
+
+        state.regionObjs[idx] = {
+            meshes, mat, bbox,
+            center: new THREE.Vector3((minX + maxX) / 2, 7, (minZ + maxZ) / 2),
+            span: Math.max(maxX - minX, maxZ - minZ),
+            highlight: 0,
+        };
+    }
+
+    if (!wholeBox.isEmpty()) {
+        const c = wholeBox.getCenter(new THREE.Vector3());
+        const size = wholeBox.getSize(new THREE.Vector3());
+        state.whole.center.set(c.x, 6, c.z);
+        state.whole.span = Math.max(size.x, size.z);
+    }
+
+    state.cam.target.copy(state.whole.center);
+    state.cam.goalTarget.copy(state.whole.center);
+    state.cam.dist = state.whole.span * 1.75;
+    state.cam.goalDist = state.cam.dist;
+    state.camera.position.copy(state.whole.center).addScaledVector(new THREE.Vector3(0, 1, 0.58).normalize(), state.cam.dist);
+    state.camera.lookAt(state.cam.target);
+}
+
+// ============================================================
+// CLIMA: ARENA, HOJAS, LLUVIA Y NIEVE
+// ============================================================
+function createWeatherField(type, region) {
+    const cfg = WEATHER[type];
+    const tex = getTextures();
+    const cx = region.center.x;
+    const cz = region.center.z;
+    const cy = region.center.y;
+    const halfX = THREE.MathUtils.clamp(region.span * 0.9, 65, 180);
+    const halfZ = THREE.MathUtils.clamp(region.span * 0.9, 65, 180);
+    const yLo = cy - 10;
+    const yHi = cy + cfg.height;
+    const count = cfg.count;
+    const phase = new Float32Array(count);
+    const vel = new Float32Array(count * 3);
+    const rnd = (a, b) => a + Math.random() * (b - a);
+    const v = cfg.vel;
+
+    for (let i = 0; i < count; i++) {
+        phase[i] = Math.random() * Math.PI * 2;
+        vel[i * 3] = rnd(v.x[0], v.x[1]);
+        vel[i * 3 + 1] = rnd(v.y[0], v.y[1]);
+        vel[i * 3 + 2] = rnd(v.z[0], v.z[1]);
+    }
+
+    let material, object, positions, update;
+
+    if (cfg.kind === 'lines') {
+        positions = new Float32Array(count * 6);
+        for (let i = 0; i < count; i++) {
+            const x = cx + rnd(-halfX, halfX);
+            const y = rnd(yLo, yHi);
+            const z = cz + rnd(-halfZ, halfZ);
+            positions[i * 6] = x;
+            positions[i * 6 + 1] = y;
+            positions[i * 6 + 2] = z;
+            positions[i * 6 + 3] = x;
+            positions[i * 6 + 4] = y - cfg.streak;
+            positions[i * 6 + 5] = z;
+        }
+        const geo = new THREE.BufferGeometry();
+        geo.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+        material = new THREE.LineBasicMaterial({ color: cfg.tint, transparent: true, opacity: 0, depthWrite: false });
+        object = new THREE.LineSegments(geo, material);
+        object.frustumCulled = false;
+        object.renderOrder = 10;
+
+        update = (dt, t) => {
+            for (let i = 0; i < count; i++) {
+                const k = i * 6;
+                let x = positions[k] + vel[i * 3] * dt;
+                let y = positions[k + 1] + vel[i * 3 + 1] * dt;
+                let z = positions[k + 2] + vel[i * 3 + 2] * dt;
+                if (y < yLo) y += yHi - yLo;
+                if (x > cx + halfX) x -= halfX * 2;
+                else if (x < cx - halfX) x += halfX * 2;
+                positions[k] = x;
+                positions[k + 1] = y;
+                positions[k + 2] = z;
+                positions[k + 3] = x - vel[i * 3] * 0.06;
+                positions[k + 4] = y - cfg.streak;
+                positions[k + 5] = z;
+            }
+            geo.attributes.position.needsUpdate = true;
+        };
+    } else {
+        positions = new Float32Array(count * 3);
+        const colors = cfg.colors ? new Float32Array(count * 3) : null;
+        const palette = cfg.colors ? cfg.colors.map(c => new THREE.Color(c)) : null;
+
+        for (let i = 0; i < count; i++) {
+            positions[i * 3] = cx + rnd(-halfX, halfX);
+            positions[i * 3 + 1] = rnd(yLo, yHi);
+            positions[i * 3 + 2] = cz + rnd(-halfZ, halfZ);
+            if (palette) {
+                const c = palette[Math.floor(Math.random() * palette.length)];
+                colors[i * 3] = c.r;
+                colors[i * 3 + 1] = c.g;
+                colors[i * 3 + 2] = c.b;
+            }
+        }
+        const geo = new THREE.BufferGeometry();
+        geo.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+        if (colors) geo.setAttribute('color', new THREE.BufferAttribute(colors, 3));
+
+        material = new THREE.PointsMaterial({
+            map: type === 'leaves' ? tex.leaf : tex.dot,
+            size: cfg.size,
+            sizeAttenuation: true,
+            transparent: true,
+            opacity: 0,
+            depthWrite: false,
+            alphaTest: 0.02,
+            vertexColors: !!cfg.colors,
+            color: cfg.tint ?? 0xffffff,
+        });
+        object = new THREE.Points(geo, material);
+        object.frustumCulled = false;
+        object.renderOrder = 10;
+
+        update = (dt, t) => {
+            const sway = cfg.sway || 0;
+            const bob = cfg.bob || 0;
+            for (let i = 0; i < count; i++) {
+                const k = i * 3;
+                const ph = phase[i];
+                const gust = 0.72 + 0.45 * Math.sin(t * 0.9 + ph * 1.7 + positions[k + 2] * 0.03);
+                let x = positions[k] + (vel[k] * gust + Math.sin(t * 1.7 + ph) * sway) * dt;
+                let y = positions[k + 1] + (vel[k + 1] + Math.sin(t * 2.1 + ph) * bob) * dt;
+                let z = positions[k + 2] + (vel[k + 2] + Math.cos(t * 1.3 + ph) * sway) * dt;
+                if (y < yLo) y += yHi - yLo;
+                else if (y > yHi) y -= yHi - yLo;
+                if (x > cx + halfX) x -= halfX * 2;
+                else if (x < cx - halfX) x += halfX * 2;
+                if (z > cz + halfZ) z -= halfZ * 2;
+                else if (z < cz - halfZ) z += halfZ * 2;
+                positions[k] = x;
+                positions[k + 1] = y;
+                positions[k + 2] = z;
+            }
+            geo.attributes.position.needsUpdate = true;
+        };
+    }
+
+    state.scene.add(object);
+    return {
+        object, material, update,
+        targetOpacity: cfg.opacity,
+        opacity: 0,
+        fade: 1, // 1 = entra, -1 = sale
+    };
+}
+
+function setWeather(idx) {
+    const type = idx < 0 ? 'none' : WEATHER_BY_REGION[idx];
+    state.weatherType = type;
+
+    if (state.weatherCur) {
+        state.weatherCur.fade = -1;
+        state.weatherOld = state.weatherCur;
+        state.weatherCur = null;
+    }
+
+    if (type !== 'none' && state.regionObjs[idx]) {
+        const field = createWeatherField(type, state.regionObjs[idx]);
+        state.weatherCur = field;
+    }
+
+    // luces segun clima
+    const preset = LIGHTS[type] || LIGHTS.none;
+    state.light.sky.set(preset.sky);
+    state.light.ground.set(preset.ground);
+    state.light.dir.set(preset.dir);
+    state.light.hemi = preset.hemi;
+    state.light.sun = preset.sun;
+}
+
+// ============================================================
+// FAUNA 3D SOBRE CADA REGION
+// ============================================================
+function makeBlobShadow(kind) {
+    const r = BLOB_RADIUS[kind] || 3;
+    const mat = new THREE.MeshBasicMaterial({
+        map: getTextures().blobTex, transparent: true, depthWrite: false,
+        color: 0x000000, opacity: 0.5,
+    });
+    const mesh = new THREE.Mesh(new THREE.PlaneGeometry(r * 2, r * 2), mat);
+    mesh.rotation.x = -Math.PI / 2;
+    mesh.position.y = 0.14;
+    mesh.renderOrder = 2;
+    return mesh;
+}
+
+function groundAt(idx, x, z) {
+    const ro = state.regionObjs[idx];
+    if (!ro) return null;
+    state.groundRay.set(new THREE.Vector3(x, 180, z), state.down);
+    const hits = state.groundRay.intersectObjects(ro.meshes, false);
+    return hits.length ? hits[0].point : null;
+}
+
+function randomGroundPoint(idx) {
+    const ro = state.regionObjs[idx];
+    if (!ro) return new THREE.Vector3();
+    const b = ro.bbox;
+    const w = b.max.x - b.min.x;
+    const d = b.max.z - b.min.z;
+    for (let i = 0; i < 24; i++) {
+        const x = b.min.x + (0.1 + Math.random() * 0.8) * w;
+        const z = b.min.z + (0.1 + Math.random() * 0.8) * d;
+        const p = groundAt(idx, x, z);
+        if (p) return p.clone();
+    }
+    return ro.center.clone();
+}
+
+function buildRegionAnimals(idx) {
+    const kinds = FAUNA_3D[idx] || [];
+    const ro = state.regionObjs[idx];
+    if (!ro) return null;
+
+    const group = new THREE.Group();
+    group.visible = false;
+    state.scene.add(group);
+    const list = [];
+
+    for (const kind of kinds) {
+        const n = kind === 'condor' ? 1 : 2;
+        for (let i = 0; i < n; i++) {
+            const obj = createAnimal(kind);
+            const scale = (kind === 'condor' ? 1.15 : 1.1) * (0.88 + Math.random() * 0.3);
+            obj.group.scale.setScalar(0.001);
+            group.add(obj.group);
+
+            const a = {
+                obj, kind, scale, spawn: 0,
+                phase: Math.random() * 10,
+                speed: 3 + Math.random() * 2.4,
+                angle: Math.random() * Math.PI * 2,
+                pos: new THREE.Vector3(),
+                target: new THREE.Vector3(),
+                timer: 0,
+                groundAcc: 0,
+                moving: false,
+                flying: kind === 'condor',
+            };
+
+            if (a.flying) {
+                a.center = ro.center.clone();
+                a.center.y += 26 + Math.random() * 12;
+                a.radius = THREE.MathUtils.clamp(ro.span * 0.32, 16, 75) * (0.7 + Math.random() * 0.5);
+                a.ang = Math.random() * Math.PI * 2;
+                a.angSpeed = (0.22 + Math.random() * 0.15) * (Math.random() < 0.5 ? 1 : -1);
+                a.pos.copy(a.center);
+            } else {
+                obj.group.add(makeBlobShadow(kind));
+                const p = randomGroundPoint(idx);
+                a.pos.copy(p);
+                a.target.copy(p);
+                a.timer = 0;
+            }
+            list.push(a);
+        }
+    }
+
+    state.regionAnimals[idx] = { group, list };
+    return state.regionAnimals[idx];
+}
+
+function updateAnimals(idx, dt, t) {
+    const ra = state.activeAnimals;
+    if (!ra) return;
+    const ro = state.regionObjs[idx];
+
+    for (const a of ra.list) {
+        if (a.spawn < 1) {
+            a.spawn = Math.min(1, a.spawn + dt * 1.6);
+        }
+        const k = a.spawn;
+        const ease = k * k * (3 - 2 * k);
+        a.obj.group.scale.setScalar(a.scale * Math.max(0.001, ease));
+
+        if (a.flying) {
+            a.ang += a.angSpeed * dt;
+            const x = a.center.x + Math.cos(a.ang) * a.radius;
+            const z = a.center.z + Math.sin(a.ang) * a.radius;
+            const y = a.center.y + Math.sin(t * 0.8 + a.phase) * 2.4;
+            a.pos.set(x, y, z);
+            const dir = a.angSpeed > 0 ? 1 : -1;
+            a.obj.group.position.copy(a.pos);
+            a.obj.group.rotation.y = Math.atan2(-Math.sin(a.ang) * dir, Math.cos(a.ang) * dir);
+            a.obj.animate(t + a.phase, true);
+            continue;
+        }
+
+        a.timer -= dt;
+        const dx = a.target.x - a.pos.x;
+        const dz = a.target.z - a.pos.z;
+        const dist = Math.hypot(dx, dz);
+
+        if (dist < 0.8 || a.timer <= 0) {
+            a.target.copy(randomGroundPoint(idx));
+            a.timer = 4 + Math.random() * 5;
+        }
+
+        const tdx = a.target.x - a.pos.x;
+        const tdz = a.target.z - a.pos.z;
+        const td = Math.hypot(tdx, tdz);
+
+        if (td > 0.6) {
+            const step = Math.min(td, a.speed * dt);
+            a.pos.x += (tdx / td) * step;
+            a.pos.z += (tdz / td) * step;
+            const want = Math.atan2(tdx, tdz);
+            let diff = want - a.angle;
+            diff = Math.atan2(Math.sin(diff), Math.cos(diff));
+            a.angle += diff * Math.min(1, dt * 5);
+            a.moving = true;
+        } else {
+            a.moving = false;
+        }
+
+        // altura del terreno (consulta periodica)
+        a.groundAcc -= dt;
+        if (a.groundAcc <= 0) {
+            a.groundAcc = 0.12;
+            const hit = groundAt(idx, a.pos.x, a.pos.z);
+            if (hit) a.pos.y = hit.y;
+        }
+
+        a.obj.group.position.copy(a.pos);
+        a.obj.group.rotation.y = a.angle;
+        a.obj.animate(t + a.phase, a.moving, 1);
+    }
+}
+
+function setActiveAnimals(idx) {
+    if (state.activeAnimals) {
+        state.activeAnimals.group.visible = false;
+        state.activeAnimals = null;
+    }
+    if (idx < 0 || !state.regionObjs[idx]) return;
+
+    let ra = state.regionAnimals[idx];
+    if (!ra) ra = buildRegionAnimals(idx);
+    if (!ra) return;
+
+    ra.list.forEach(a => {
+        a.spawn = 0;
+        if (a.flying) {
+            a.center.y = state.regionObjs[idx].center.y + 26 + (a.center.y % 12);
+        }
+    });
+    ra.group.visible = true;
+    state.activeAnimals = ra;
+}
+
+// ============================================================
+// ENFOQUE DE REGION Y CAMARA
+// ============================================================
+function setActiveRegion(idx) {
+    if (idx === state.activeIndex) return;
+    const valid = idx >= 0 && idx < state.regions.length && state.regionObjs[idx];
+    if (!valid) return;
+    state.activeIndex = idx;
+    const ro = state.regionObjs[idx];
+
+    // camara: encuadre segun tamano de la region
+    state.cam.goalTarget.set(ro.center.x, 7, ro.center.z);
+    state.cam.goalDist = THREE.MathUtils.clamp(ro.span * 2.05 + 165, 185, 1150);
+    state.shadowGoal = THREE.MathUtils.clamp(ro.span * 0.95 + 45, 120, 430);
+
+    // resaltado
+    state.regionObjs.forEach((r, i) => {
+        if (r) r.highlightGoal = i === idx ? 1 : 0;
+    });
+
+    setWeather(idx);
+    setActiveAnimals(idx);
+}
+
+// ============================================================
+// EVENTOS (hover y click sobre regiones)
+// ============================================================
+function updatePointer(e) {
+    const rect = state.canvas.getBoundingClientRect();
+    state.pointer.x = ((e.clientX - rect.left) / rect.width) * 2 - 1;
+    state.pointer.y = -((e.clientY - rect.top) / rect.height) * 2 + 1;
+}
+
+function pickRegion() {
+    state.raycaster.setFromCamera(state.pointer, state.camera);
+    const hits = state.raycaster.intersectObjects(state.pickMeshes, false);
+    if (!hits.length) return -1;
+    const idx = hits[0].object.userData.regionIndex;
+    return typeof idx === 'number' ? idx : -1;
+}
+
+function setupEvents() {
+    const canvas = state.canvas;
+
+    canvas.addEventListener('pointermove', e => {
+        if (e.pointerType && e.pointerType !== 'mouse') return;
+        updatePointer(e);
+        const idx = pickRegion();
+        state.hoverIndex = idx;
+        canvas.style.cursor = idx >= 0 ? 'pointer' : 'default';
+        if (idx >= 0) state.callbacks.onHover?.(idx, e.clientX, e.clientY);
+        else state.callbacks.onHover?.(-1);
+    });
+
+    canvas.addEventListener('pointerleave', () => {
+        state.hoverIndex = -1;
+        canvas.style.cursor = 'default';
+        state.callbacks.onHover?.(-1);
+    });
+
+    canvas.addEventListener('click', e => {
+        updatePointer(e);
+        const idx = pickRegion();
+        if (idx >= 0) state.callbacks.onSelect?.(idx);
+    });
+
+    const resizeObs = () => resize();
+    if (window.ResizeObserver) {
+        new ResizeObserver(resizeObs).observe(state.container);
+    } else {
+        window.addEventListener('resize', resizeObs);
+    }
+}
+
+function resize() {
+    if (!state.renderer || !state.container) return;
+    const w = state.container.clientWidth || window.innerWidth;
+    const h = state.container.clientHeight || window.innerHeight;
+    state.renderer.setSize(w, h, false);
+    state.camera.aspect = w / h;
+    state.camera.updateProjectionMatrix();
+}
+
+// ============================================================
+// BUCLE DE RENDER
+// ============================================================
+const DIR = new THREE.Vector3(0, 1, 0.58).normalize();
+const SUN_DIR = new THREE.Vector3(0.5, 1.0, 0.42).normalize();
+const tmpDesired = new THREE.Vector3();
+const tmpCam = new THREE.Vector3();
+
+function tick() {
+    if (!state.running) return;
+    const dt = Math.min(state.clock.getDelta(), 0.05);
+    const t = state.clock.elapsedTime;
+    const k = 1 - Math.exp(-dt * 3.2);
+    const kf = 1 - Math.exp(-dt * 5.0);
+
+    // camara
+    state.cam.target.lerp(state.cam.goalTarget, k);
+    state.cam.dist += (state.cam.goalDist - state.cam.dist) * k;
+
+    const km = state.cam.dist / 900;
+    tmpDesired.copy(state.cam.target).addScaledVector(DIR, state.cam.dist);
+    tmpDesired.x += state.pointer.x * 26 * km;
+    tmpDesired.y += state.pointer.y * 12 * km;
+    state.camera.position.lerp(tmpDesired, 1 - Math.exp(-dt * 4.5));
+    state.camera.lookAt(state.cam.target);
+
+    // resaltado de region
+    state.regionObjs.forEach(r => {
+        if (!r) return;
+        const goal = r.highlightGoal || 0;
+        r.highlight += (goal - r.highlight) * kf;
+        r.mat.emissiveIntensity = r.highlight * 0.45;
+        const py = r.highlight * 2.0;
+        for (const m of r.meshes) m.position.y += (py - m.position.y) * kf;
+    });
+
+    // luz y sombra siguen la region activa
+    const target = state.cam.target;
+    state.sunTarget.lerp(target, k);
+    state.shadowHalf += (state.shadowGoal - state.shadowHalf) * k;
+    state.sun.position.copy(state.sunTarget).addScaledVector(SUN_DIR, 520);
+    state.sun.target.position.copy(state.sunTarget);
+    state.sun.target.updateMatrixWorld();
+    const sc = state.sun.shadow.camera;
+    if (Math.abs(sc.right - state.shadowHalf) > 0.5) {
+        sc.left = -state.shadowHalf;
+        sc.right = state.shadowHalf;
+        sc.top = state.shadowHalf;
+        sc.bottom = -state.shadowHalf;
+        sc.updateProjectionMatrix();
+    }
+
+    // luces: transicion suave entre climas
+    state.hemi.color.lerp(state.light.sky, k);
+    state.hemi.groundColor.lerp(state.light.ground, k);
+    state.hemi.intensity += (state.light.hemi - state.hemi.intensity) * k;
+    state.sun.color.lerp(state.light.dir, k);
+    state.sun.intensity += (state.light.sun - state.sun.intensity) * k;
+
+    // clima
+    if (state.weatherCur) {
+        state.weatherCur.opacity = Math.min(1, state.weatherCur.opacity + dt * 2.4);
+        state.weatherCur.material.opacity = state.weatherCur.opacity * (state.weatherCur.targetOpacity || 1);
+        state.weatherCur.update(dt, t);
+    }
+    if (state.weatherOld) {
+        state.weatherOld.opacity = Math.max(0, state.weatherOld.opacity - dt * 2.8);
+        state.weatherOld.material.opacity = state.weatherOld.opacity * (state.weatherOld.targetOpacity || 1);
+        state.weatherOld.update(dt, t);
+        if (state.weatherOld.opacity <= 0.01) {
+            state.scene.remove(state.weatherOld.object);
+            state.weatherOld.object.geometry.dispose();
+            state.weatherOld.material.dispose();
+            state.weatherOld = null;
+        }
+    }
+
+    // fauna
+    if (state.activeIndex >= 0) updateAnimals(state.activeIndex, dt, t);
+
+    state.renderer.render(state.scene, state.camera);
+}
+
+// ============================================================
+// API PUBLICA
+// ============================================================
+const api = {
+    setup(opts) {
+        setup(opts).catch(err => {
+            console.error('Mapa 3D:', err);
+            window.dispatchEvent(new CustomEvent('chile3d:error', { detail: err }));
+        });
+    },
+    setActiveRegion,
+    get ready() { return state.running; },
+};
+
+window.Chile3D = api;
+window.dispatchEvent(new CustomEvent('chile3d:available'));

@@ -3,20 +3,14 @@
 // ============================================================
 
 // --- Variables globales ---
-let svgDoc = null;
-let svgPaths = [];
 let curIdx = -1;
 
 // --- Elementos del DOM ---
-const svgObj = document.getElementById('svgObj');
 const mapArea = document.querySelector('.map-area');
 const listItems = document.querySelectorAll('#rl li');
 const tt = document.getElementById('tt');
 const ttN = document.getElementById('ttN');
 const ttC = document.getElementById('ttC');
-
-// --- Deteccion de capacidad hover ---
-const canHover = matchMedia('(hover:hover) and (pointer:fine)').matches;
 
 // ============================================================
 // TOOLTIP
@@ -28,113 +22,85 @@ function hideTooltip() {
     tt.style.top = '-9999px';
 }
 
+function showTooltip(idx, x, y) {
+    const r = R[idx];
+    if (!r) {
+        hideTooltip();
+        return;
+    }
+    ttN.textContent = r.name;
+    ttC.textContent = r.clim;
+    tt.classList.add('show');
+    const b = tt.getBoundingClientRect();
+    let px = x - b.width / 2;
+    let py = y - b.height - 16;
+    if (px < 5) px = 5;
+    if (px + b.width > innerWidth - 5) px = innerWidth - b.width - 5;
+    if (py < 5) py = y + 20;
+    tt.style.left = px + 'px';
+    tt.style.top = py + 'px';
+}
+
 // ============================================================
-// CARGA DEL SVG Y CONFIGURACION DE REGIONES
+// MAPA 3D (Three.js)
 // ============================================================
+let api3dReady = false;
 
-svgObj.addEventListener('load', function() {
-    svgDoc = svgObj.contentDocument;
-    svgPaths = Array.from(svgDoc.querySelectorAll('path[id]'));
-
-    // Aplicar colores y estilos iniciales
-    svgPaths.forEach(p => {
-        const c = COLORS[p.id];
-        if (!c) return;
-        p.style.cssText = 'fill:' + c + ';stroke:rgba(255,255,255,.12);stroke-width:.5;cursor:pointer;transition:all .5s';
-    });
-
-    // Configurar interacciones por region
-    svgPaths.forEach(p => {
-        const r = R.find(x => x.id === p.id);
-        if (!r) return;
-
-        // Eventos de hover (solo en desktop)
-        if (canHover) {
-            p.addEventListener('mouseenter', () => {
-                ttN.textContent = r.name;
-                ttC.textContent = r.clim;
-                tt.classList.add('show');
-                p.style.filter = 'brightness(1.4) saturate(1.4) drop-shadow(0 0 10px rgba(255,255,255,.25))';
-                p.style.stroke = 'rgba(255,255,255,.8)';
-                p.style.strokeWidth = '1.5';
-                p.style.opacity = '1';
-            });
-
-            p.addEventListener('mousemove', e => {
-                const b = tt.getBoundingClientRect();
-                let x = e.clientX - b.width / 2;
-                let y = e.clientY - b.height - 12;
-                if (x < 5) x = 5;
-                if (x + b.width > innerWidth - 5) x = innerWidth - b.width - 5;
-                if (y < 5) y = e.clientY + 18;
-                tt.style.left = x + 'px';
-                tt.style.top = y + 'px';
-            });
-
-            p.addEventListener('mouseleave', () => {
+function setupMap3D() {
+    if (api3dReady || !window.Chile3D) return;
+    api3dReady = true;
+    window.Chile3D.setup({
+        canvas: document.getElementById('scene3d'),
+        regions: R,
+        callbacks: {
+            onHover(idx, x, y) {
+                if (idx < 0) hideTooltip();
+                else showTooltip(idx, x, y);
+            },
+            onSelect(idx) {
                 hideTooltip();
-                applyFocus(curIdx);
-            });
+                scrollToRegion(idx);
+            },
+            onReady() {
+                const loader = document.getElementById('mapLoader');
+                if (loader) loader.classList.add('hide');
+                curIdx = -1;
+                onScroll();
+            }
         }
-
-        // Click para navegar a la region
-        p.addEventListener('click', () => {
-            hideTooltip();
-            const i = R.findIndex(x => x.id === p.id);
-            if (i >= 0) scrollToRegion(i);
-        });
     });
+}
 
-    onScroll();
+window.addEventListener('chile3d:available', setupMap3D);
+window.addEventListener('chile3d:error', () => {
+    const loader = document.getElementById('mapLoader');
+    if (loader) {
+        loader.classList.remove('hide');
+        loader.textContent = 'No se pudo cargar el mapa 3D. Abre la página con un servidor local.';
+    }
 });
+setTimeout(() => {
+    if (api3dReady) return;
+    const loader = document.getElementById('mapLoader');
+    if (loader && !loader.classList.contains('hide')) {
+        loader.textContent = 'El mapa 3D tarda en cargar. Revisa que abriste la página con un servidor local.';
+    }
+}, 9000);
+setupMap3D();
 
 // ============================================================
 // ENFOQUE Y NAVEGACION DE REGIONES
 // ============================================================
 
-function applyFocus(idx) {
-    if (!svgDoc || idx < 0) return;
-    const id = R[idx].id;
-
-    svgPaths.forEach(p => {
-        if (p.id === id) {
-            p.style.opacity = '1';
-            p.style.filter = 'brightness(1.3) saturate(1.3) drop-shadow(0 0 6px rgba(255,255,255,.15))';
-            p.style.stroke = 'rgba(255,255,255,.6)';
-            p.style.strokeWidth = '1.2';
-        } else {
-            p.style.opacity = '.2';
-            p.style.filter = 'saturate(.3)';
-            p.style.stroke = 'rgba(255,255,255,.08)';
-            p.style.strokeWidth = '.3';
-        }
-    });
-}
-
 function focusRegion(idx) {
-    if (idx === curIdx || !svgDoc) return;
+    if (idx === curIdx) return;
     curIdx = idx;
 
     const r = R[idx];
-    const path = svgDoc.getElementById(r.id);
-    if (!path) return;
-
-    // Calcular zoom y posicion
-    const bb = path.getBBox();
-    const cx = bb.x + bb.width / 2;
-    const cy = bb.y + bb.height / 2;
-    const a = bb.width * bb.height;
-    let z = a < 100 ? 9 : a < 400 ? 6 : a < 1500 ? 4 : a < 4000 ? 3 : a < 10000 ? 2 : 1.3;
-
     const vw = mapArea.clientWidth;
     const vh = mapArea.clientHeight;
-    const px = cx * (612 / 612.5365);
-    const py = cy * (709 / 708.72205);
 
-    svgObj.style.transform = 'translate(' + (vw/2 - px*z) + 'px,' + (vh/2 - py*z) + 'px) scale(' + z + ')';
-
-    // Aplicar enfoque visual
-    applyFocus(idx);
+    if (window.Chile3D) window.Chile3D.setActiveRegion(idx);
 
     // Actualizar sidebar
     listItems.forEach(li => li.classList.remove('active'));
@@ -249,6 +215,17 @@ let carouselAnimals = [];
 let carouselPage = 0;
 const CAROUSEL_SIZE = 3;
 
+// Si una imagen no carga, mostrar un fondo neutro en vez del icono roto
+function imgFallback(img, alt) {
+    img.onerror = null;
+    img.style.visibility = 'hidden';
+    if (img.parentElement) img.parentElement.classList.add('no-img');
+}
+function watchImg(img, alt) {
+    img.addEventListener('error', () => imgFallback(img, alt));
+    if (img.complete && img.naturalWidth === 0) imgFallback(img, alt);
+}
+
 function spawnAnimals(r, vw, vh) {
     const c = document.getElementById('animalsContainer');
     c.innerHTML = '';
@@ -323,7 +300,8 @@ function renderCarousel() {
     slice.forEach((a, i) => {
         const b = document.createElement('div');
         b.className = 'animal-bubble';
-        b.innerHTML = '<img src="' + a.img + '" alt="' + a.nombre + '" onerror="this.style.background=\'rgba(126,200,227,.1)\'"><div class="ab-name">' + a.nombre + '</div>';
+        b.innerHTML = '<img src="' + a.img + '" alt="' + a.nombre + '"><div class="ab-name">' + a.nombre + '</div>';
+        watchImg(b.querySelector('img'), a.nombre);
         b.addEventListener('click', e => {
             e.stopPropagation();
             hideTooltip();
@@ -361,7 +339,13 @@ function showAnimalDetail(a, el) {
     const d = document.getElementById('animalDetail');
     const rc = el.getBoundingClientRect();
 
-    document.getElementById('adImg').src = a.img;
+    const adImg = document.getElementById('adImg');
+    adImg.style.visibility = '';
+    const adBody = d;
+    adBody.classList.remove('no-img');
+    adImg.onerror = () => imgFallback(adImg, a.nombre);
+    adImg.src = a.img;
+    if (adImg.complete && adImg.naturalWidth === 0) imgFallback(adImg, a.nombre);
     document.getElementById('adName').textContent = a.nombre;
     document.getElementById('adDesc').textContent = a.desc;
 
