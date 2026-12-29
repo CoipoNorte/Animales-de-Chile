@@ -54,6 +54,12 @@ if [ ! -f "dist/index.html" ]; then
   exit 1
 fi
 
+# Sello de version para romper la cache de GitHub Pages / navegador.
+VER="$(date +%s)"
+grep -rl '__V__' dist --include='*.html' --include='*.js' 2>/dev/null | while read -r f; do
+  sed -i "s/__V__/$VER/g" "$f"
+done
+
 echo "[3/4] Publicando dist en la rama $BRANCH..."
 DEPLOY_TMP="$(mktemp -d)"
 trap 'rm -rf "$DEPLOY_TMP"' EXIT

@@ -7,7 +7,7 @@
 
 import * as THREE from 'three';
 import { SVGLoader } from './vendor/SVGLoader.js';
-import { createAnimal } from './animals3d.js';
+import { createAnimal } from './animals3d.js?v=__V__';
 
 const CX = 306.26825;
 const CZ = 354.361025;
@@ -246,7 +246,7 @@ async function buildMap() {
 
         for (const shape of shapes) {
             const g = new THREE.ExtrudeGeometry(shape, {
-                depth: 5, steps: 1, curveSegments: 2, bevelEnabled: false,
+                depth: 2, steps: 1, curveSegments: 2, bevelEnabled: false,
             });
             g.rotateX(-Math.PI / 2);
             g.translate(-CX, 0, CZ);
@@ -298,10 +298,8 @@ async function buildMap() {
                 if (isTop) {
                     // el este (cordillera) es +X
                     const t = THREE.MathUtils.clamp((x - gMinX) / gSpanX, 0, 1);
-                    const ridge = Math.sin(z * 0.045 + x * 0.02) * 1.6 * t + Math.sin(z * 0.11 - x * 0.05) * 0.6 * t;
-                    const alt = Math.max(0, Math.pow(t, 1.7) * 28 + ridge);
-                    pos.setY(i, y + alt);
-                    shade = 0.66 + 0.5 * t + Math.sin(x * 0.21 + z * 0.13) * 0.035;
+                    // mapa estilizado plano: sin relieve alto para evitar escalones entre regiones
+                    shade = 0.7 + 0.42 * t + Math.sin(x * 0.21 + z * 0.13) * 0.035;
                 } else {
                     shade = y > 1.2 ? 0.52 : 0.3;
                 }
@@ -347,9 +345,9 @@ async function buildMap() {
 
     state.cam.target.copy(state.whole.center);
     state.cam.goalTarget.copy(state.whole.center);
-    state.cam.dist = state.whole.span * 1.75;
+    state.cam.dist = state.whole.span * 1.05;
     state.cam.goalDist = state.cam.dist;
-    state.camera.position.copy(state.whole.center).addScaledVector(new THREE.Vector3(0, 0.78, 0.92).normalize(), state.cam.dist);
+    state.camera.position.copy(state.whole.center).addScaledVector(new THREE.Vector3(0, 0.309, 0.951).normalize(), state.cam.dist);
     state.camera.lookAt(state.cam.target);
 }
 
@@ -564,7 +562,7 @@ function buildRegionAnimals(idx) {
         const n = kind === 'condor' ? 1 : 2;
         for (let i = 0; i < n; i++) {
             const obj = createAnimal(kind);
-            const scale = (kind === 'condor' ? 1.15 : 1.1) * (0.88 + Math.random() * 0.3);
+            const scale = (kind === 'condor' ? 1.5 : 1.65) * (0.9 + Math.random() * 0.25);
             obj.group.scale.setScalar(0.001);
             group.add(obj.group);
 
@@ -703,7 +701,7 @@ function setActiveRegion(idx) {
 
     // camara: encuadre segun tamano de la region
     state.cam.goalTarget.set(ro.center.x, 7, ro.center.z);
-    state.cam.goalDist = THREE.MathUtils.clamp(ro.span * 2.05 + 165, 185, 1150);
+    state.cam.goalDist = THREE.MathUtils.clamp(ro.span * 1.85 + 140, 175, 1150);
     state.shadowGoal = THREE.MathUtils.clamp(ro.span * 0.95 + 45, 120, 430);
 
     // resaltado
@@ -771,13 +769,14 @@ function resize() {
     const h = state.container.clientHeight || window.innerHeight;
     state.renderer.setSize(w, h, false);
     state.camera.aspect = w / h;
+    state.camera.fov = (w / h) < 0.8 ? 42 : 35;
     state.camera.updateProjectionMatrix();
 }
 
 // ============================================================
 // BUCLE DE RENDER
 // ============================================================
-const DIR = new THREE.Vector3(0, 0.78, 0.92).normalize();
+const DIR = new THREE.Vector3(0, 0.309, 0.951).normalize();
 const SUN_DIR = new THREE.Vector3(0.5, 1.0, 0.42).normalize();
 const tmpDesired = new THREE.Vector3();
 const tmpCam = new THREE.Vector3();
