@@ -1,68 +1,51 @@
 <!doctype html>
-<html><head><meta charset="utf-8">
-<style>html,body{margin:0;background:#dbe7ee}canvas{display:block}</style>
-<script type="importmap">{"imports":{"three":"./vendor/three.module.js"}}</script>
+<!-- Hoja de contacto de los modelos 3D. Parametros:
+     ?k=puma,zorro  especies (por defecto todas) · cols, cell  grilla
+     view=0..3  3/4, frente, perfil, atras · walk=1  caminando · act=1  accion · t=1.3  instante -->
+<html><head><meta charset="utf-8"><title>Prueba de fauna 3D</title>
+<style>html,body{margin:0;background:#8fb9b4}canvas{display:block}</style>
+<script type="importmap">{"imports":{"three":"./vendor/three.module.min.js"}}</script>
 </head><body>
 <script type="module">
 import * as THREE from 'three';
-import { createAnimal } from './animals3d.js';
+import { createAnimal, KINDS } from './animals3d.js';
 const q = new URLSearchParams(location.search);
-const kinds = (q.get('k') || 'vicuna,guanaco,puma,huemul,pudu,zorro,zorro-gris,condor,pinguino,pinguino-rey,pinguino-magallanes,flamenco').split(',');
-const cols = +(q.get('cols') || 4);
-const cell = +(q.get('cell') || 340);
-const rows = Math.ceil(kinds.length / cols);
-const W = cols * cell, H = rows * cell;
-const canvas = document.createElement('canvas');
-canvas.width = W; canvas.height = H;
-document.body.appendChild(canvas);
-const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, preserveDrawingBuffer: true, alpha: false });
-renderer.setSize(W, H, false);
+const kinds = q.get('k')?.split(',') ?? KINDS;
+const cols = +(q.get('cols') || 4), cell = +(q.get('cell') || 340);
+const W = cols * cell, H = Math.ceil(kinds.length / cols) * cell;
+const renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true });
+document.body.appendChild(renderer.domElement);
+renderer.setSize(W, H);
 renderer.setScissorTest(true);
-renderer.outputColorSpace = THREE.SRGBColorSpace;
-renderer.toneMapping = THREE.ACESFilmicToneMapping;
-renderer.toneMappingExposure = 1.08;
-const bg = new THREE.Color(0xdbe7ee);
-const view = +(q.get('view') || 0);
-for (let i = 0; i < kinds.length; i++) {
-    const kind = kinds[i];
+const ang = [0.72, 0, 1.5708, 2.5][+(q.get('view') || 0)];
+let ms = 0, tris = 0;
+kinds.forEach((kind, i) => {
     const scene = new THREE.Scene();
-    scene.background = bg;
-    scene.add(new THREE.HemisphereLight(0xffffff, 0x8a9aa5, 1.5));
-    const dl = new THREE.DirectionalLight(0xfff2df, 2.6);
-    dl.position.set(6, 12, 8);
-    scene.add(dl);
-    const fill = new THREE.DirectionalLight(0xbcd6ff, 0.8);
-    fill.position.set(-7, 4, -6);
-    scene.add(fill);
-    let a;
-    try { a = createAnimal(kind); } catch (e) { console.error(kind, e); continue; }
+    scene.background = new THREE.Color('#8fb9b4');
+    scene.add(new THREE.HemisphereLight(0xffffff, 0x8a7f70, 2.1));
+    const sun = new THREE.DirectionalLight(0xfff0d8, 2.2);
+    sun.position.set(-6, 9, 7);
+    scene.add(sun);
+    const t0 = performance.now(), a = createAnimal(kind), dt = performance.now() - t0;
+    const geo = a.group.children[0].geometry;
+    ms += dt; tris += geo.index.count / 3;
+    console.log(kind, dt.toFixed(0) + 'ms', geo.index.count / 3 + ' tris', 'alto ' + a.height.toFixed(1));
     scene.add(a.group);
-    if (a.animate) a.animate(1.3, false, 1);
-    a.group.updateMatrixWorld(true);
-    const box = new THREE.Box3().setFromObject(a.group);
-    const size = box.getSize(new THREE.Vector3());
-    const ctr = box.getCenter(new THREE.Vector3());
-    const ground = new THREE.Mesh(new THREE.CircleGeometry(24, 32), new THREE.MeshStandardMaterial({ color: 0xc3d3dc, roughness: 1 }));
+    a.animate(+(q.get('t') || 1.3), q.has('walk'), 1, q.has('act') ? 1 : 0);
+    const box = geo.boundingBox, size = box.getSize(new THREE.Vector3()), ctr = box.getCenter(new THREE.Vector3());
+    const ground = new THREE.Mesh(new THREE.CircleGeometry(Math.max(size.x, size.z) * 0.62, 40), new THREE.MeshBasicMaterial({ color: '#7fa9a3' }));
     ground.rotation.x = -Math.PI / 2;
-    ground.position.y = 0;
     scene.add(ground);
-    const cam = new THREE.PerspectiveCamera(26, 1, 0.05, 500);
-    const ang = view === 0 ? 0.72 : view === 1 ? 0.0 : view === 2 ? 1.5708 : 2.4;
-    const el = view === 1 ? 0.12 : 0.20;
-    const dir = new THREE.Vector3(Math.sin(ang) * Math.cos(el), Math.sin(el), Math.cos(ang) * Math.cos(el));
-    const maxDim = Math.max(size.x, size.y, size.z) * 1.15;
-    const dist = maxDim / (2 * Math.tan(THREE.MathUtils.degToRad(26 / 2))) * 1.02;
-    cam.position.copy(ctr).addScaledVector(dir, dist);
+    const cam = new THREE.PerspectiveCamera(26, 1, 0.05, 500), el = 0.24;
+    const dist = Math.max(size.x, size.y, size.z) * 1.12 / (2 * Math.tan(THREE.MathUtils.degToRad(13)));
+    cam.position.copy(ctr).add(new THREE.Vector3(Math.sin(ang) * Math.cos(el), Math.sin(el), Math.cos(ang) * Math.cos(el)).multiplyScalar(dist));
     cam.lookAt(ctr);
-    const cx = i % cols, cy = Math.floor(i / cols);
-    const x = cx * cell, y = H - (cy + 1) * cell;
+    const x = (i % cols) * cell, y = H - (Math.floor(i / cols) + 1) * cell;
     renderer.setViewport(x, y, cell, cell);
     renderer.setScissor(x, y, cell, cell);
     renderer.render(scene, cam);
-    // label
-    const ctx = renderer.getContext();
-}
-console.log('DONE', kinds.join(','));
+});
+console.log('TOTAL', ms.toFixed(0) + 'ms', tris + ' tris');
 window.__testDone = true;
 </script>
 </body></html>

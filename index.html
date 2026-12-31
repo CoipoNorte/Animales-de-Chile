@@ -1,137 +1,95 @@
 <!DOCTYPE html>
-<html lang="es">
+<html lang="es-CL">
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Mapa Interactivo de Chile</title>
-    <link rel="icon" type="image/png" href="chile or.png">
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+    <title>Animales de Chile: mapa 3D de fauna por región</title>
+    <meta name="description" content="Recorre las 16 regiones de Chile de norte a sur y conoce su fauna en un mapa 3D interactivo.">
+    <meta name="theme-color" content="#0f3d44">
+    <link rel="icon" type="image/png" href="img/ui/icon-64.png">
+    <link rel="apple-touch-icon" href="img/ui/icon-180.png">
+    <link rel="preload" href="fonts/bricolage-grotesque-latin.woff2" as="font" type="font/woff2" crossorigin>
     <link rel="stylesheet" href="styles.css?v=__V__">
+    <script type="importmap">
+        { "imports": { "three": "./vendor/three.module.min.js" } }
+    </script>
+    <link rel="modulepreload" href="vendor/three.module.min.js">
+    <link rel="preload" href="chile.svg" as="fetch" crossorigin>
 </head>
 <body>
-
-    <!-- TOOLTIP (hover sobre regiones del mapa) -->
-    <div class="tt" id="tt">
-        <div class="tt-n" id="ttN"></div>
-        <div class="tt-c" id="ttC"></div>
-    </div>
-
-    <!-- BARRA DE PROGRESO (lateral izquierda) -->
-    <div class="ptrack"><div class="pfill" id="pf"></div></div>
-
-    <!-- HINT DE SCROLL (desaparece al scrollear) -->
-    <div class="shint" id="sh"><span>Scroll para explorar Chile</span><span class="arr">↓</span></div>
-
-    <!-- INFO CARD (datos de la región activa) -->
-    <div class="icard" id="ic">
-        <div class="inum" id="icN"></div>
-        <div class="iname" id="icNm"></div>
-        <div class="iclim" id="icCl"></div>
-        <div class="idesc" id="icDs"></div>
-    </div>
-
-    <!-- CONTENEDOR DE CARDS DE ANIMALES -->
-    <div class="animals-container" id="animalsContainer"></div>
-
-    <!-- POPUP DETALLE DE ANIMAL -->
-    <div class="animal-detail" id="animalDetail">
-        <button class="ad-close" id="adClose">✕</button>
-        <img id="adImg" src="" alt="">
-        <div class="ad-body">
-            <div class="ad-label">Fauna regional</div>
-            <div class="ad-name" id="adName"></div>
-            <div class="ad-desc" id="adDesc"></div>
-        </div>
-    </div>
-
-    <!-- SIDEBAR DESKTOP (lista de regiones) -->
-    <aside class="sidebar">
-        <div class="sidebar-header">
-            <img src="chile or.png" alt="Chile" class="sidebar-logo">
-            <h1>Chile</h1>
-            <p>Scroll para recorrer de norte a sur</p>
-        </div>
-        <ul class="region-list" id="rl">
-            <li data-r="CL-AP"><span class="rdot" style="background:#C4956A"></span><span class="rnum">XV</span><span class="rname">Arica y Parinacota</span><span class="rtag">Desértico</span></li>
-            <li data-r="CL-TA"><span class="rdot" style="background:#BF8C5A"></span><span class="rnum">I</span><span class="rname">Tarapacá</span><span class="rtag">Desértico</span></li>
-            <li data-r="CL-AN"><span class="rdot" style="background:#B8834E"></span><span class="rnum">II</span><span class="rname">Antofagasta</span><span class="rtag">Hiperárido</span></li>
-            <li data-r="CL-AT"><span class="rdot" style="background:#A97B4B"></span><span class="rnum">III</span><span class="rname">Atacama</span><span class="rtag">Árido</span></li>
-            <li data-r="CL-CO"><span class="rdot" style="background:#8B7355"></span><span class="rnum">IV</span><span class="rname">Coquimbo</span><span class="rtag">Semiárido</span></li>
-            <li data-r="CL-VS"><span class="rdot" style="background:#7A7A42"></span><span class="rnum">V</span><span class="rname">Valparaíso</span><span class="rtag">Mediterráneo</span></li>
-            <li data-r="CL-RM"><span class="rdot" style="background:#6B8E23"></span><span class="rnum">RM</span><span class="rname">Metropolitana</span><span class="rtag">Mediterráneo</span></li>
-            <li data-r="CL-LI"><span class="rdot" style="background:#5E8B30"></span><span class="rnum">VI</span><span class="rname">O'Higgins</span><span class="rtag">Mediterráneo</span></li>
-            <li data-r="CL-ML"><span class="rdot" style="background:#4F8735"></span><span class="rnum">VII</span><span class="rname">Maule</span><span class="rtag">Mediterráneo</span></li>
-            <li data-r="CL-NU"><span class="rdot" style="background:#488040"></span><span class="rnum">XVI</span><span class="rname">Ñuble</span><span class="rtag">Templado</span></li>
-            <li data-r="CL-BI"><span class="rdot" style="background:#3D7A45"></span><span class="rnum">VIII</span><span class="rname">Biobío</span><span class="rtag">Templado</span></li>
-            <li data-r="CL-AR"><span class="rdot" style="background:#2E7548"></span><span class="rnum">IX</span><span class="rname">La Araucanía</span><span class="rtag">Templado</span></li>
-            <li data-r="CL-LR"><span class="rdot" style="background:#267050"></span><span class="rnum">XIV</span><span class="rname">Los Ríos</span><span class="rtag">Lluvioso</span></li>
-            <li data-r="CL-LL"><span class="rdot" style="background:#1E6B55"></span><span class="rnum">X</span><span class="rname">Los Lagos</span><span class="rtag">Lluvioso</span></li>
-            <li data-r="CL-AI"><span class="rdot" style="background:#2B7D80"></span><span class="rnum">XI</span><span class="rname">Aysén</span><span class="rtag">Subpolar</span></li>
-            <li data-r="CL-MA"><span class="rdot" style="background:#5A9EB5"></span><span class="rnum">XII</span><span class="rname">Magallanes</span><span class="rtag">Polar</span></li>
-        </ul>
-    </aside>
-
-    <!-- FONDO OCEANO -->
-    <div class="ocean"></div>
-    <div class="ocean-text">Océano Pacífico</div>
-
     <!-- MAPA 3D -->
-    <div class="map-area">
-        <canvas id="scene3d" aria-label="Mapa 3D interactivo de Chile"></canvas>
-        <div class="map-loader" id="mapLoader">Cargando Chile 3D…</div>
-    </div>
+    <section class="stage" id="stage" aria-label="Mapa 3D de Chile">
+        <canvas id="scene3d" aria-hidden="true"></canvas>
 
-    <!-- NAV INFERIOR MOBILE (flechas prev/next) -->
-    <nav class="mobile-nav" id="mobileNav">
-        <button id="btnPrev" onclick="mobileNavigate(-1)">&#8592;</button>
-        <div class="nav-info">
-            <strong id="mobileRegionName">Arica y Parinacota</strong>
-            <span id="mobileRegionNum">1 / 16</span>
+        <div class="loader" id="loader" role="status">
+            <img src="img/ui/icon-180.png" width="72" height="72" alt="">
+            <span id="loaderText">Dibujando la cordillera…</span>
         </div>
-        <button id="btnNext" onclick="mobileNavigate(1)">&#8594;</button>
-    </nav>
 
-    <!-- BOTON ABRIR LISTA MOBILE -->
-    <button class="mobile-regions-btn" id="mobileRegionsBtn">&#9776; Regiones</button>
+        <header class="topbar">
+            <button class="brand" id="btnLogo" aria-label="Ver el afiche del proyecto">
+                <img src="img/ui/icon-64.png" width="32" height="32" alt="">
+                <span>Animales de Chile</span>
+            </button>
+            <button class="pill" id="btnRegions">Regiones</button>
+        </header>
 
-    <!-- PANEL LISTA DE REGIONES MOBILE (fullscreen) -->
-    <div class="mobile-regions-panel" id="mobileRegionsPanel">
-        <div class="panel-header">
-            <h2>🇨🇱 Regiones de Chile</h2>
-            <button class="panel-close" id="panelClose">&#10005;</button>
+        <!-- Silueta de Chile: ubica y permite saltar arrastrando el dedo -->
+        <div class="minimap" id="minimap" aria-hidden="true"></div>
+
+        <p class="hint" id="hint"><span class="touch">Desliza hacia arriba para viajar al sur</span><span class="mouse">Usa la rueda para viajar al sur</span></p>
+        <div class="tooltip" id="tooltip"></div>
+    </section>
+
+    <!-- FICHA DE LA REGION -->
+    <main class="sheet" id="sheet">
+        <div class="region-head">
+            <button class="arrow" id="btnPrev" aria-label="Región anterior, al norte">
+                <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M6 15l6-6 6 6"/></svg>
+            </button>
+            <div class="region-title" aria-live="polite">
+                <h1 id="regionName">Chile</h1>
+                <p id="regionMeta">&nbsp;</p>
+            </div>
+            <button class="arrow" id="btnNext" aria-label="Región siguiente, al sur">
+                <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg>
+            </button>
         </div>
-        <ul class="region-list" id="rlMobile">
-            <li data-r="CL-AP"><span class="rdot" style="background:#C4956A"></span><span class="rnum">XV</span><span class="rname">Arica y Parinacota</span><span class="rtag">Desértico</span></li>
-            <li data-r="CL-TA"><span class="rdot" style="background:#BF8C5A"></span><span class="rnum">I</span><span class="rname">Tarapacá</span><span class="rtag">Desértico</span></li>
-            <li data-r="CL-AN"><span class="rdot" style="background:#B8834E"></span><span class="rnum">II</span><span class="rname">Antofagasta</span><span class="rtag">Hiperárido</span></li>
-            <li data-r="CL-AT"><span class="rdot" style="background:#A97B4B"></span><span class="rnum">III</span><span class="rname">Atacama</span><span class="rtag">Árido</span></li>
-            <li data-r="CL-CO"><span class="rdot" style="background:#8B7355"></span><span class="rnum">IV</span><span class="rname">Coquimbo</span><span class="rtag">Semiárido</span></li>
-            <li data-r="CL-VS"><span class="rdot" style="background:#7A7A42"></span><span class="rnum">V</span><span class="rname">Valparaíso</span><span class="rtag">Mediterráneo</span></li>
-            <li data-r="CL-RM"><span class="rdot" style="background:#6B8E23"></span><span class="rnum">RM</span><span class="rname">Metropolitana</span><span class="rtag">Mediterráneo</span></li>
-            <li data-r="CL-LI"><span class="rdot" style="background:#5E8B30"></span><span class="rnum">VI</span><span class="rname">O'Higgins</span><span class="rtag">Mediterráneo</span></li>
-            <li data-r="CL-ML"><span class="rdot" style="background:#4F8735"></span><span class="rnum">VII</span><span class="rname">Maule</span><span class="rtag">Mediterráneo</span></li>
-            <li data-r="CL-NU"><span class="rdot" style="background:#488040"></span><span class="rnum">XVI</span><span class="rname">Ñuble</span><span class="rtag">Templado</span></li>
-            <li data-r="CL-BI"><span class="rdot" style="background:#3D7A45"></span><span class="rnum">VIII</span><span class="rname">Biobío</span><span class="rtag">Templado</span></li>
-            <li data-r="CL-AR"><span class="rdot" style="background:#2E7548"></span><span class="rnum">IX</span><span class="rname">La Araucanía</span><span class="rtag">Templado</span></li>
-            <li data-r="CL-LR"><span class="rdot" style="background:#267050"></span><span class="rnum">XIV</span><span class="rname">Los Ríos</span><span class="rtag">Lluvioso</span></li>
-            <li data-r="CL-LL"><span class="rdot" style="background:#1E6B55"></span><span class="rnum">X</span><span class="rname">Los Lagos</span><span class="rtag">Lluvioso</span></li>
-            <li data-r="CL-AI"><span class="rdot" style="background:#2B7D80"></span><span class="rnum">XI</span><span class="rname">Aysén</span><span class="rtag">Subpolar</span></li>
-            <li data-r="CL-MA"><span class="rdot" style="background:#5A9EB5"></span><span class="rnum">XII</span><span class="rname">Magallanes</span><span class="rtag">Polar</span></li>
-        </ul>
-    </div>
+        <p class="region-desc" id="regionDesc"></p>
+        <ul class="cards" id="cards" aria-label="Animales de la región"></ul>
+    </main>
 
-    <!-- LIGHTBOX LOGO -->
-    <div class="logo-lightbox" id="logoLightbox">
-        <button class="lightbox-close" id="lightboxClose">&#10005;</button>
-        <img src="chile or.png" alt="Chile" class="lightbox-img">
-    </div>
+    <!-- FICHA DE ANIMAL -->
+    <dialog class="animal" id="animalDialog" aria-labelledby="animalName">
+        <button class="close" data-close aria-label="Cerrar">✕</button>
+        <img id="animalImg" alt="" width="250" height="188">
+        <div class="animal-body">
+            <h2 id="animalName"></h2>
+            <p id="animalDesc"></p>
+            <div class="also">
+                <h3>También aparece en</h3>
+                <div class="chips" id="animalAlso"></div>
+            </div>
+        </div>
+    </dialog>
 
-    <!-- SCRIPTS -->
+    <!-- LISTA DE REGIONES -->
+    <dialog class="regions" id="regionsDialog" aria-labelledby="regionsTitle">
+        <div class="regions-head">
+            <h2 id="regionsTitle">De norte a sur</h2>
+            <button class="close" data-close aria-label="Cerrar">✕</button>
+        </div>
+        <ol id="regionList"></ol>
+    </dialog>
+
+    <!-- AFICHE -->
+    <dialog class="poster" id="posterDialog" aria-label="Afiche Especies endémicas de Chile">
+        <button class="close" data-close aria-label="Cerrar">✕</button>
+        <img id="posterImg" alt="Afiche: especies endémicas de Chile" width="900" height="900">
+    </dialog>
+
     <script src="data.js?v=__V__"></script>
     <script src="script.js?v=__V__"></script>
-    <script type="importmap">
-        { "imports": { "three": "./vendor/three.module.js" } }
-    </script>
     <script type="module" src="scene3d.js?v=__V__"></script>
-
 </body>
 </html>

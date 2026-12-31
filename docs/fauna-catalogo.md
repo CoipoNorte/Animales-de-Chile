@@ -294,12 +294,12 @@ formato listo para consumir.
 
 ## 3. Integración en el mapa (resumen)
 
-- `scene3d.js` → `FAUNA_3D[idx]` indica el `kind` de la zona (mismo orden que `R` en
-  `data.js`). `MAX_ANIMALS = 3` limita los ejemplares visibles a 3.
-- `FAUNA_TWEAK[kind]` define escala base y velocidad de caminata en el mapa.
+- `data.js` → `modelo.kind` de cada región indica su especie 3D. `MAX_ANIMALS = 3` en
+  `scene3d.js` limita los ejemplares visibles (2 si la región es chica).
+- El tamaño y la velocidad se calculan en `buildFauna` según el encuadre de la región.
 - `BUILD` de cada animal: `createAnimal(kind)` en `animals3d.js`; `animate(t, moving, speed, action)`
   mezcla `idle`/`walk` y la acción `action_1` (`action` de 0 a 1).
-- Culling: solo la zona activa tiene `group.visible = true` y recibe `updateAnimals`.
+- Culling: solo la zona activa tiene `group.visible = true` y recibe `updateFauna`.
 - Crossfade de clips: 0,25–0,35 s (en la versión procedural, `actionW` interpola en 0,5 s).
 - Si se sustituye por `.glb`, usar el mismo `kind` y conservar escala, pivote en Y = 0 y
   orientación +Z para no tocar la FSM.

@@ -1,7 +1,7 @@
 # Animales-de-Chile
 # [🇨🇱 Mapa Interactivo de Chile](https://coiponorte.github.io/Animales-de-Chile/)
 
-Aplicación web interactiva que permite explorar las 16 regiones de Chile mediante scroll, click o teclado. Incluye información geográfica, climática y fauna representativa de cada región.
+Aplicación web interactiva que permite explorar las 16 regiones de Chile deslizando el dedo, con la rueda, click o teclado. Incluye información geográfica, climática y fauna representativa de cada región.
 
 ![Chile Map](chile%20or.png)
 
@@ -10,14 +10,23 @@ Aplicación web interactiva que permite explorar las 16 regiones de Chile median
 ## 📁 Estructura del Proyecto
 
 ```
-📁 chile-map/
 ├── index.html          ← Estructura HTML
-├── styles.css          ← Estilos visuales
-├── data.js             ← Datos de regiones y fauna
-├── script.js           ← Lógica e interacciones
+├── styles.css          ← Estilos (móvil primero)
+├── data.js             ← Regiones, fauna y especie 3D de cada una
+├── script.js           ← Interfaz y navegación
+├── scene3d.js          ← Escena 3D: cámara, mar, clima, gestos
+├── terrain.js          ← Relieve de Chile a partir del SVG
+├── animals3d.js        ← Modelos 3D de los animales
 ├── chile.svg           ← Mapa SVG de Chile
-├── chile or.png        ← Favicon e imagen decorativa
-└── README.md           ← Este archivo
+├── img/, fonts/        ← Fotos, íconos y tipografía
+├── vendor/             ← Three.js r170 minificado
+└── _test_animals.html  ← Hoja de contacto de los modelos 3D
+```
+
+Para verlo en local hace falta un servidor (abrir el archivo directamente no funciona):
+
+```bash
+python3 -m http.server 8000   # y abrir http://localhost:8000
 ```
 
 ---
@@ -47,28 +56,6 @@ Cada `<path>` dentro del SVG tiene un atributo `id` que corresponde al código I
 | Ancho interno  | 612.5365 unidades |
 | Alto interno   | 708.72205 unidades |
 | Orientación    | Norte arriba, Sur abajo |
-
-### Cómo obtener el centro de una región (para zoom)
-
-```javascript
-const path = svgDoc.getElementById('CL-RM');
-const bbox = path.getBBox();
-const centerX = bbox.x + bbox.width / 2;
-const centerY = bbox.y + bbox.height / 2;
-const area = bbox.width * bbox.height; // útil para calcular zoom
-```
-
-### Cálculo de zoom según tamaño
-
-```javascript
-let zoom;
-if (area < 100) zoom = 9;       // regiones muy pequeñas (RM, Ñuble)
-else if (area < 400) zoom = 6;   // pequeñas
-else if (area < 1500) zoom = 4;  // medianas
-else if (area < 4000) zoom = 3;  // grandes
-else if (area < 10000) zoom = 2; // muy grandes (Antofagasta)
-else zoom = 1.3;                 // enormes (Magallanes)
-```
 
 ---
 
@@ -283,10 +270,10 @@ else zoom = 1.3;                 // enormes (Magallanes)
 | Retroceder región | Scroll ↑ / Flecha ↑ ← / PageUp |
 | Ir a primera región | Home |
 | Ir a última región | End |
-| Ir a región específica | Click en sidebar o click en el mapa SVG |
-| Ver fauna | Click en card de animal |
+| Ir a región específica | Botón Regiones, minimapa o click en el mapa |
+| Ver fauna | Tocar una tarjeta o el animal 3D |
 | Cerrar detalle fauna | Click en ✕ o click fuera |
-| Móvil | Swipe arriba/abajo |
+| Móvil | Deslizar arriba/abajo cambia de región, de lado gira el mapa, pellizcar acerca |
 
 ---
 
@@ -302,9 +289,10 @@ else zoom = 1.3;                 // enormes (Magallanes)
     id: 'CL-XX',
     name: 'Nueva Región',
     num: 'XVII',
-    clim: '🌤️ Clima',
+    clim: 'Clima',
     col: '#COLOR',
     desc: 'Descripción de la región.',
+    modelo: { kind: 'puma', nombre: 'Animal' }, // especie de animals3d.js; nombre igual al de la lista
     animales: [
         {
             nombre: 'Animal',
@@ -315,22 +303,7 @@ else zoom = 1.3;                 // enormes (Magallanes)
 }
 ```
 
-3. **data.js**: Agregar color a `COLORS`:
-
-```javascript
-'CL-XX': '#COLOR'
-```
-
-4. **index.html**: Agregar `<li>` al sidebar:
-
-```html
-<li data-r="CL-XX">
-    <span class="rdot" style="background:#COLOR"></span>
-    <span class="rnum">XVII</span>
-    <span class="rname">Nueva Región</span>
-    <span class="rtag">Clima</span>
-</li>
-```
+3. **scene3d.js**: Agregar su clima en `WEATHER_BY_REGION`, en la misma posición.
 
 ### Cambiar la fauna de una región
 
@@ -339,7 +312,7 @@ Solo edita el array `animales` dentro del objeto correspondiente en `data.js`. C
 ```javascript
 {
     nombre: 'Nombre visible',          // String
-    img: 'https://url-completa.jpg',   // URL directa a imagen
+    img: 'img/animal.jpg',             // Foto (250 px de ancho basta)
     desc: 'Texto descriptivo.'         // String
 }
 ```
