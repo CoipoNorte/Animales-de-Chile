@@ -1,0 +1,155 @@
+/* ============================================================
+   Animales de Chile
+   Paleta tomada del afiche: petroleo, crema, culpeo, ambar y azul.
+   Movil primero: mapa arriba, ficha abajo al alcance del pulgar.
+   Desde 900px la ficha pasa a ser una columna a la izquierda.
+   ============================================================ */
+@font-face{font-family:'Bricolage Grotesque';src:url(fonts/bricolage-grotesque-latin.woff2) format('woff2');font-weight:200 800;font-display:swap}
+
+:root{
+  --petroleo:#0f3d44;
+  --petroleo-2:#1d565c;
+  --crema:#f4eedb;
+  --crema-2:#e7dfc6;
+  --tinta:#12343a;
+  --tinta-2:#48666a;
+  --culpeo:#d9531e;
+  --ambar:#f5a73b;
+  --region:#c4956a;
+  --ease:cubic-bezier(.2,.8,.2,1);
+}
+*{margin:0;padding:0;box-sizing:border-box}
+html{-webkit-text-size-adjust:100%}
+html,body{height:100%;overflow:hidden;overscroll-behavior:none}
+body{display:flex;flex-direction:column;height:100dvh;background:var(--petroleo);color:var(--tinta);font:400 1rem/1.45 'Bricolage Grotesque',system-ui,sans-serif}
+button{font:inherit;color:inherit;background:none;border:0;cursor:pointer;-webkit-tap-highlight-color:transparent;touch-action:manipulation}
+ul,ol{list-style:none}
+img{display:block}
+:focus-visible{outline:3px solid var(--ambar);outline-offset:2px}
+
+/* ---------- mapa ---------- */
+.stage{position:relative;flex:1 1 0;min-height:0;margin-bottom:-22px;overflow:hidden;background:var(--petroleo)}
+.stage canvas{position:absolute;inset:0;width:100%;height:100%;opacity:0;transition:opacity .9s ease;touch-action:none;cursor:grab;user-select:none;-webkit-user-select:none}
+.stage.ready canvas{opacity:1}
+.stage canvas:active{cursor:grabbing}
+
+.loader{position:absolute;inset:0;display:grid;place-content:center;justify-items:center;gap:14px;padding:24px;color:var(--crema);text-align:center;transition:opacity .5s,visibility .5s}
+.loader img{border-radius:20px}
+.loader span{max-width:30ch}
+.loader.gone{opacity:0;visibility:hidden}
+
+.topbar{position:absolute;inset:0 0 auto;display:flex;justify-content:space-between;align-items:center;padding:calc(10px + env(safe-area-inset-top)) 14px 0;pointer-events:none}
+.topbar::before{content:'';position:absolute;inset:0 0 -26px;z-index:-1;background:linear-gradient(rgba(10,45,51,.55),transparent)}
+.topbar button{pointer-events:auto;min-height:44px}
+.brand{display:flex;align-items:center;gap:10px;color:var(--crema);font-weight:700;font-size:1.02rem;letter-spacing:-.01em;text-shadow:0 1px 6px rgba(8,36,41,.6)}
+.brand img{border-radius:9px}
+.pill{padding:0 18px;border-radius:22px;background:var(--crema);font-weight:650;box-shadow:0 2px 10px rgba(8,36,41,.28)}
+.pill:active{background:var(--crema-2)}
+
+.minimap{position:absolute;left:0;top:50%;translate:0 -44%;padding:10px 6px 10px 5px;height:min(46%,300px);border-radius:0 18px 18px 0;background:rgba(15,61,68,.5);touch-action:none;cursor:pointer}
+.minimap svg{height:100%;width:auto;display:block;overflow:visible;filter:drop-shadow(0 1px 3px rgba(8,36,41,.5))}
+.minimap path{fill:var(--crema);fill-opacity:.62;stroke:var(--crema);stroke-opacity:.3;stroke-width:2;transition:fill .25s}
+.minimap path.on{fill:var(--culpeo);fill-opacity:1;stroke:var(--culpeo);stroke-opacity:1;stroke-width:14;stroke-linejoin:round}
+
+.hint{position:absolute;left:50%;bottom:38px;translate:-50% 0;width:max-content;max-width:86%;padding:7px 16px;border-radius:18px;background:rgba(15,61,68,.82);color:var(--crema);font-size:.9rem;text-align:center;pointer-events:none;transition:opacity .4s}
+.hint.gone,.stage:not(.ready) .hint,.stage:not(.ready) .minimap{opacity:0}
+.hint .mouse{display:none}
+@media(hover:hover) and (pointer:fine){.hint .mouse{display:inline}.hint .touch{display:none}}
+.tooltip{position:absolute;left:0;top:0;padding:5px 12px;border-radius:14px;background:var(--crema);font-weight:600;font-size:.9rem;white-space:nowrap;pointer-events:none;opacity:0;transition:opacity .15s}
+.tooltip.show{opacity:1}
+
+/* ---------- ficha de region ---------- */
+.sheet{position:relative;flex:none;padding:14px 0 calc(12px + env(safe-area-inset-bottom));background:var(--crema);border-radius:22px 22px 0 0;box-shadow:0 -6px 24px rgba(8,36,41,.28)}
+.region-head{display:flex;align-items:center;gap:10px;padding:0 14px}
+.region-title{flex:1;min-width:0;text-align:center}
+.region-title h1{font-size:clamp(1.15rem,5.7vw,1.7rem);white-space:nowrap;font-weight:780;line-height:1.08;letter-spacing:-.025em}
+.region-title p{overflow:hidden;white-space:nowrap;text-overflow:ellipsis;margin-top:3px;font-size:clamp(.8rem,3.6vw,.9rem);color:var(--tinta-2)}
+.region-title p::before{content:'';display:inline-block;width:.68em;height:.68em;margin-right:.45em;border-radius:50%;background:var(--region)}
+.arrow{flex:none;display:grid;place-items:center;width:48px;height:48px;border-radius:50%;background:var(--petroleo);color:var(--crema);transition:background .2s,opacity .2s,scale .15s}
+.arrow svg{fill:none;stroke:currentColor;stroke-width:2.6;stroke-linecap:round;stroke-linejoin:round}
+.arrow:active{scale:.93;background:var(--petroleo-2)}
+.arrow:disabled{opacity:.22;cursor:default}
+.region-desc{min-height:calc(2.9em + 8px);display:grid;place-content:center;padding:8px 20px 0;text-align:center;font-size:.98rem;text-wrap:pretty}
+
+.cards{display:flex;gap:10px;margin-top:12px;padding:2px 14px 4px;overflow-x:auto;scroll-snap-type:x proximity;scroll-padding-left:14px;scrollbar-width:none;overscroll-behavior-x:contain}
+.cards::-webkit-scrollbar{display:none}
+.cards li{flex:none;width:128px;scroll-snap-align:start}
+.card{position:relative;width:100%;text-align:left}
+.card img{width:100%;height:94px;object-fit:cover;object-position:50% 25%;border-radius:14px;background:var(--crema-2);transition:scale .25s var(--ease)}
+.card:active img{scale:.97}
+.card span{display:block;height:2.4em;overflow:hidden;margin-top:6px;font-size:.92rem;font-weight:620;line-height:1.18}
+.card em{position:absolute;left:6px;top:6px;padding:2px 9px;border-radius:10px;background:var(--culpeo);color:#fff;font-size:.78rem;font-style:normal;font-weight:650}
+img.missing{visibility:hidden}
+
+/* ---------- dialogos ---------- */
+dialog{border:0;color:var(--tinta);background:var(--crema);overscroll-behavior:contain}
+dialog::backdrop{background:rgba(8,36,41,.62)}
+.close{display:grid;place-items:center;width:44px;height:44px;border-radius:50%;background:var(--petroleo);color:var(--crema);font-size:1rem}
+@keyframes up{from{translate:0 40px;opacity:0}}
+dialog[open]{animation:up .32s var(--ease)}
+
+.animal{width:100%;max-width:520px;max-height:88dvh;margin:auto auto 0;border-radius:24px 24px 0 0;overflow-y:auto}
+.animal .close{position:absolute;right:12px;top:12px;z-index:1}
+.animal>img{width:100%;height:min(62vw,300px);object-fit:cover;object-position:50% 25%;background:var(--crema-2)}
+.animal-body{padding:18px 20px calc(24px + env(safe-area-inset-bottom))}
+.animal h2{font-size:1.75rem;font-weight:780;letter-spacing:-.025em;line-height:1.1}
+.animal-body>p{margin-top:8px;font-size:1.06rem;max-width:46ch}
+.also h3{margin:18px 0 8px;font-size:.95rem;font-weight:620;color:var(--tinta-2)}
+.chips{display:flex;flex-wrap:wrap;gap:8px}
+.chips button{min-height:40px;padding:0 14px;border-radius:20px;background:var(--crema-2);font-size:.92rem;font-weight:560}
+.chips button:active{background:var(--ambar)}
+
+.regions{width:100%;max-width:460px;height:100dvh;max-height:none;margin:0 0 0 auto}
+.regions-head{position:sticky;top:0;display:flex;justify-content:space-between;align-items:center;padding:calc(12px + env(safe-area-inset-top)) 14px 10px 20px;background:var(--crema)}
+.regions h2{font-size:1.5rem;font-weight:780;letter-spacing:-.02em}
+.regions ol{padding:0 10px calc(20px + env(safe-area-inset-bottom))}
+.regions li button{position:relative;display:block;width:100%;min-height:54px;padding:7px 12px 7px 30px;border-radius:12px;text-align:left}
+/* linea continua de norte a sur con el color de cada region */
+.regions li button::before{content:'';position:absolute;left:10px;top:0;bottom:0;width:8px;background:var(--c)}
+.regions li:first-child button::before{border-radius:4px 4px 0 0}
+.regions li:last-child button::before{border-radius:0 0 4px 4px}
+.regions strong{display:block;font-weight:650;line-height:1.2}
+.regions li span{font-size:.88rem;color:var(--tinta-2)}
+.regions [aria-current]{background:var(--petroleo);color:var(--crema)}
+.regions [aria-current] span{color:#b9d3d0}
+
+.poster{margin:auto;width:min(92vw,86dvh,900px);border-radius:22px;overflow:hidden}
+.poster img{width:100%;height:auto}
+.poster .close{position:absolute;right:12px;top:12px}
+
+/* ---------- telefonos bajos: se prioriza el mapa ---------- */
+@media(max-height:700px) and (max-width:899px){
+  .region-desc{display:none}
+  .cards li{width:112px}
+  .card img{height:76px}
+}
+/* ---------- telefono acostado ---------- */
+@media(max-height:500px) and (max-width:899px){
+  body{flex-direction:row-reverse}
+  .stage{margin:0}
+  .sheet{width:300px;border-radius:0;padding-top:10px;overflow-y:auto}
+  .cards{flex-wrap:wrap}
+  .cards li{width:calc(50% - 5px)}
+}
+/* ---------- escritorio ---------- */
+@media(min-width:900px){
+  body{flex-direction:row-reverse}
+  .stage{margin:0}
+  .sheet{width:400px;height:100dvh;display:flex;flex-direction:column;padding:26px 0 0;border-radius:0;box-shadow:6px 0 24px rgba(8,36,41,.28)}
+  .region-head,.region-desc{padding-inline:22px}
+  .region-title{text-align:left;order:-1}
+  .region-title h1{font-size:2rem}
+  .region-desc{display:block;min-height:0;text-align:left;padding-top:12px}
+  .cards{display:grid;grid-template-columns:1fr 1fr;align-content:start;gap:18px 14px;flex:1;margin-top:18px;padding:4px 22px 28px;overflow:hidden auto;scrollbar-width:thin;scrollbar-color:var(--crema-2) transparent}
+  .cards li{width:auto}
+  .card img{height:124px}
+  .card span{height:auto}
+  .minimap{height:min(66%,520px)}
+  .animal{margin:auto;border-radius:24px}
+}
+@media(hover:hover){
+  .card:hover img{scale:1.03}
+  .arrow:not(:disabled):hover{background:var(--petroleo-2)}
+  .regions li button:not([aria-current]):hover,.chips button:hover,.pill:hover{background:var(--crema-2)}
+}
+@media(prefers-reduced-motion:reduce){*,*::before,*::after{transition:none!important;animation:none!important}}

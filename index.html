@@ -1,0 +1,95 @@
+<!DOCTYPE html>
+<html lang="es-CL">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+    <title>Animales de Chile: mapa 3D de fauna por región</title>
+    <meta name="description" content="Recorre las 16 regiones de Chile de norte a sur y conoce su fauna en un mapa 3D interactivo.">
+    <meta name="theme-color" content="#0f3d44">
+    <link rel="icon" type="image/png" href="img/ui/icon-64.png">
+    <link rel="apple-touch-icon" href="img/ui/icon-180.png">
+    <link rel="preload" href="fonts/bricolage-grotesque-latin.woff2" as="font" type="font/woff2" crossorigin>
+    <link rel="stylesheet" href="styles.css?v=1798720549">
+    <script type="importmap">
+        { "imports": { "three": "./vendor/three.module.min.js" } }
+    </script>
+    <link rel="modulepreload" href="vendor/three.module.min.js">
+    <link rel="preload" href="chile.svg" as="fetch" crossorigin>
+</head>
+<body>
+    <!-- MAPA 3D -->
+    <section class="stage" id="stage" aria-label="Mapa 3D de Chile">
+        <canvas id="scene3d" aria-hidden="true"></canvas>
+
+        <div class="loader" id="loader" role="status">
+            <img src="img/ui/icon-180.png" width="72" height="72" alt="">
+            <span id="loaderText">Dibujando la cordillera…</span>
+        </div>
+
+        <header class="topbar">
+            <button class="brand" id="btnLogo" aria-label="Ver el afiche del proyecto">
+                <img src="img/ui/icon-64.png" width="32" height="32" alt="">
+                <span>Animales de Chile</span>
+            </button>
+            <button class="pill" id="btnRegions">Regiones</button>
+        </header>
+
+        <!-- Silueta de Chile: ubica y permite saltar arrastrando el dedo -->
+        <div class="minimap" id="minimap" aria-hidden="true"></div>
+
+        <p class="hint" id="hint"><span class="touch">Desliza hacia arriba para viajar al sur</span><span class="mouse">Usa la rueda para viajar al sur</span></p>
+        <div class="tooltip" id="tooltip"></div>
+    </section>
+
+    <!-- FICHA DE LA REGION -->
+    <main class="sheet" id="sheet">
+        <div class="region-head">
+            <button class="arrow" id="btnPrev" aria-label="Región anterior, al norte">
+                <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M6 15l6-6 6 6"/></svg>
+            </button>
+            <div class="region-title" aria-live="polite">
+                <h1 id="regionName">Chile</h1>
+                <p id="regionMeta">&nbsp;</p>
+            </div>
+            <button class="arrow" id="btnNext" aria-label="Región siguiente, al sur">
+                <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg>
+            </button>
+        </div>
+        <p class="region-desc" id="regionDesc"></p>
+        <ul class="cards" id="cards" aria-label="Animales de la región"></ul>
+    </main>
+
+    <!-- FICHA DE ANIMAL -->
+    <dialog class="animal" id="animalDialog" aria-labelledby="animalName">
+        <button class="close" data-close aria-label="Cerrar">✕</button>
+        <img id="animalImg" alt="" width="250" height="188">
+        <div class="animal-body">
+            <h2 id="animalName"></h2>
+            <p id="animalDesc"></p>
+            <div class="also">
+                <h3>También aparece en</h3>
+                <div class="chips" id="animalAlso"></div>
+            </div>
+        </div>
+    </dialog>
+
+    <!-- LISTA DE REGIONES -->
+    <dialog class="regions" id="regionsDialog" aria-labelledby="regionsTitle">
+        <div class="regions-head">
+            <h2 id="regionsTitle">De norte a sur</h2>
+            <button class="close" data-close aria-label="Cerrar">✕</button>
+        </div>
+        <ol id="regionList"></ol>
+    </dialog>
+
+    <!-- AFICHE -->
+    <dialog class="poster" id="posterDialog" aria-label="Afiche Especies endémicas de Chile">
+        <button class="close" data-close aria-label="Cerrar">✕</button>
+        <img id="posterImg" alt="Afiche: especies endémicas de Chile" width="900" height="900">
+    </dialog>
+
+    <script src="data.js?v=1798720549"></script>
+    <script src="script.js?v=1798720549"></script>
+    <script type="module" src="scene3d.js?v=1798720549"></script>
+</body>
+</html>
